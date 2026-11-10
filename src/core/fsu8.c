@@ -258,6 +258,29 @@ int u8_listdir(const char *dir, void (*fn)(void *, const char *, int), void *ctx
     return 0;
 }
 
+int u8_scandir(const char *dir, void (*fn)(void *, const char *, int, long long, long long), void *ctx)
+{
+    char pat[1024]; wchar_t *wp; WIN32_FIND_DATAW fd; HANDLE h;
+    u8_join(pat, sizeof(pat), dir, "*");
+    wp = wide(pat);
+    if (!wp) return -1;
+    h = FindFirstFileW(wp, &fd);
+    free(wp);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    do {
+        char *name; int isdir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        name = narrow(fd.cFileName);
+        if (name) {
+            fn(ctx, name, isdir, isdir ? 0 : (((long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow),
+               ((long long)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime);
+            free(name);
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return 0;
+}
+
 #else
 #include <dirent.h>
 #include <errno.h>
@@ -324,6 +347,21 @@ int u8_listdir(const char *dir, void (*fn)(void *, const char *, int), void *ctx
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         u8_join(full, sizeof(full), dir, e->d_name);
         fn(ctx, e->d_name, u8_isdir(full));
+    }
+    closedir(d);
+    return 0;
+}
+
+int u8_scandir(const char *dir, void (*fn)(void *, const char *, int, long long, long long), void *ctx)
+{
+    DIR *d = opendir(dir); struct dirent *e; char full[1024]; struct stat st;
+    if (!d) return -1;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        u8_join(full, sizeof(full), dir, e->d_name);
+        if (stat(full, &st) != 0) continue;
+        fn(ctx, e->d_name, S_ISDIR(st.st_mode), S_ISDIR(st.st_mode) ? 0 : (long long)st.st_size,
+           (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec);
     }
     closedir(d);
     return 0;

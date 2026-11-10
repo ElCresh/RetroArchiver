@@ -213,7 +213,102 @@ int arc_load(const char *bagdir, arc_box *b)
 
 /* ---- the archive folder ---- */
 
-typedef struct { const char *root; arc_list *l; } scan_ctx;
+typedef struct { const char *root; arc_list *l; const arc_cache *old; arc_cache *fresh; } scan_ctx;
+
+/* ---- the signature of a box: what its folders list ---- */
+
+typedef struct { unsigned long long sum; int sub; } sig_ctx;
+
+static unsigned long long fnv(unsigned long long h, const void *p, size_t n)
+{
+    const unsigned char *s = (const unsigned char *)p;
+    while (n--) { h ^= *s++; h *= 1099511628211ULL; }
+    return h;
+}
+
+/* the entries are added up: the order a folder lists them in does not count */
+static void sig_entry(void *c, const char *name, int isdir, long long size, long long stamp)
+{
+    sig_ctx *x = (sig_ctx *)c; unsigned long long h = 14695981039346656037ULL;
+    h = fnv(h, &x->sub, sizeof(x->sub));
+    h = fnv(h, name, strlen(name));
+    h = fnv(h, &isdir, sizeof(isdir));
+    h = fnv(h, &size, sizeof(size));
+    h = fnv(h, &stamp, sizeof(stamp));
+    x->sum += h;
+}
+
+static unsigned long long box_sig(const char *bagdir)
+{
+    static const char *const sub[] = { "data", "uploads", BAG_EDIT_DIR, SESSION_ASIDE_DIR, NULL };
+    sig_ctx x; char p[1024]; int i;
+    x.sum = 0; x.sub = 0;
+    u8_scandir(bagdir, sig_entry, &x);
+    for (i = 0; sub[i]; i++) {
+        x.sub = i + 1;
+        u8_join(p, sizeof(p), bagdir, sub[i]);
+        u8_scandir(p, sig_entry, &x);
+    }
+    return x.sum ? x.sum : 1;
+}
+
+static const arc_cached *cache_find(const arc_cache *c, const char *dir)
+{
+    int i;
+    for (i = 0; c && i < c->n; i++) if (!strcmp(c->e[i].dir, dir)) return &c->e[i];
+    return NULL;
+}
+
+static void cache_add(arc_cache *c, const char *dir, unsigned long long sig, const arc_box *b)
+{
+    if (c->n == c->cap) {
+        int cap = c->cap ? c->cap * 2 : 32;
+        arc_cached *ne = (arc_cached *)realloc(c->e, (size_t)cap * sizeof(arc_cached));
+        if (!ne) return;
+        c->e = ne; c->cap = cap;
+    }
+    CP(c->e[c->n].dir, dir);
+    c->e[c->n].sig = sig;
+    c->e[c->n].box = *b;
+    c->n++;
+}
+
+void arc_cache_free(arc_cache *c)
+{
+    free(c->e);
+    memset(c, 0, sizeof(*c));
+}
+
+int arc_cache_copy(arc_cache *dst, const arc_cache *src)
+{
+    memset(dst, 0, sizeof(*dst));
+    if (!src || !src->n) return 0;
+    if (!(dst->e = (arc_cached *)malloc((size_t)src->n * sizeof(arc_cached)))) return -1;
+    memcpy(dst->e, src->e, (size_t)src->n * sizeof(arc_cached));
+    dst->n = dst->cap = src->n;
+    return 0;
+}
+
+/* arc_load, or the box of the last scan if its folders list the same */
+static int load_or_reuse(scan_ctx *s, const char *dir, arc_box *b)
+{
+    const arc_cached *was; unsigned long long sig; int is;
+    if (!s->old && !s->fresh) return arc_load(dir, b);
+    sig = box_sig(dir);
+    was = cache_find(s->old, dir);
+    if (was && was->sig == sig && !was->box.in_use) {
+        *b = was->box;
+        if (s->fresh) { cache_add(s->fresh, dir, sig, b); s->fresh->reused++; }
+        return 1;
+    }
+    if ((is = arc_load(dir, b)) != 0 && s->fresh) {
+        /* read while it was changing (a box being read on another computer):
+         * the signature of before would be kept with the box of after */
+        if (box_sig(dir) == sig) cache_add(s->fresh, dir, sig, b);
+        s->fresh->loaded++;
+    }
+    return is;
+}
 
 static void add_bag(void *ctx, const char *name, int isdir)
 {
@@ -228,7 +323,7 @@ static void add_bag(void *ctx, const char *name, int isdir)
         l->box = nb; l->cap = cap;
     }
     u8_join(dir, sizeof(dir), s->root, name);
-    if (arc_load(dir, &l->box[l->n])) l->n++;
+    if (load_or_reuse(s, dir, &l->box[l->n])) l->n++;
 }
 
 /* most recent first; on equal dates, by title */
@@ -263,9 +358,15 @@ static void mark_twins(arc_list *l)
 
 int arc_scan(const char *root, arc_list *out)
 {
+    return arc_scan_cached(root, out, NULL, NULL);
+}
+
+int arc_scan_cached(const char *root, arc_list *out, const arc_cache *old, arc_cache *fresh)
+{
     scan_ctx s;
     memset(out, 0, sizeof(*out));
-    s.root = root; s.l = out;
+    if (fresh) memset(fresh, 0, sizeof(*fresh));
+    s.root = root; s.l = out; s.old = old; s.fresh = fresh;
     if (u8_listdir(root, add_bag, &s)) return -1;
     if (out->n > 1) qsort(out->box, (size_t)out->n, sizeof(arc_box), by_date);
     mark_twins(out);

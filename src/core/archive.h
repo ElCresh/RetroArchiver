@@ -59,6 +59,25 @@ typedef struct { int n, cap; arc_box *box; } arc_list;
 /* all the bags under root, most recent first; -1 if root does not open */
 int  arc_scan(const char *root, arc_list *out);
 void arc_free(arc_list *l);
+
+/* What a scan read, kept in memory between two scans (never on disk: the
+ * folder is the only source). A box whose folder lists the same as last
+ * time - the bag's own files, data/, uploads/, editing/ and set-aside/,
+ * each entry with its size and when it was written - is not read again:
+ * its metadata, its sizes and its Archive.org record are the ones of the
+ * last scan. A box in use on another computer is always read again (its
+ * mark goes stale without changing). */
+typedef struct { char dir[600]; unsigned long long sig; arc_box box; } arc_cached;
+typedef struct {
+    int n, cap; arc_cached *e;
+    int loaded, reused;         /* of the scan that filled it: boxes read, boxes taken from old */
+} arc_cache;
+/* arc_scan that reuses old (may be NULL: everything is read) and fills
+ * fresh (may be NULL) for the next time; old is not changed */
+int  arc_scan_cached(const char *root, arc_list *out, const arc_cache *old, arc_cache *fresh);
+void arc_cache_free(arc_cache *c);
+/* 0 copied; -1 out of memory (dst empty) */
+int  arc_cache_copy(arc_cache *dst, const arc_cache *src);
 /* Why an archive is empty: the boxes may be one level down (the folder that
  * holds the archive folder was chosen). Looks at the direct subfolders of
  * root and counts the bags each one holds; returns the highest count, with

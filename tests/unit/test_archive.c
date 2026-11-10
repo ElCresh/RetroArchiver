@@ -402,6 +402,55 @@ static void check_below(void)
 #undef BL
 }
 
+/* the cache between two scans: a box whose folders list the same is not
+ * read again, a changed one is, and the list is the one of a full scan */
+static void check_cache(void)
+{
+#define TW "tmp_unit/gemelli"
+    arc_list full, a, b; arc_cache c1, c2, c3, copy; long long before = 0; int i;
+    CHECK(arc_scan(TW, &full) == 0 && full.n == 5);
+    CHECK(arc_scan_cached(TW, &a, NULL, &c1) == 0);
+    CHECK(c1.loaded == 5 && c1.reused == 0 && c1.n == 5);
+    CHECK(a.n == full.n && !memcmp(a.box, full.box, (size_t)a.n * sizeof(arc_box)));
+    arc_free(&a);
+
+    /* nothing changed: nothing is read, and the twins are found again */
+    CHECK(arc_cache_copy(&copy, &c1) == 0 && copy.n == 5);
+    CHECK(arc_scan_cached(TW, &a, &copy, &c2) == 0);
+    CHECK(c2.loaded == 0 && c2.reused == 5);
+    CHECK(a.n == full.n && !memcmp(a.box, full.box, (size_t)a.n * sizeof(arc_box)));
+    for (i = 0; i < a.n; i++) if (!strcmp(a.box[i].dir, TW "/renamed by hand")) before = a.box[i].bytes;
+    arc_free(&a);
+    arc_cache_free(&copy);
+
+    /* one box changed: that one alone is read */
+    put(TW "/renamed by hand/data/more.bin", "something new in the box");
+    CHECK(arc_scan_cached(TW, &a, &c2, &c3) == 0);
+    CHECK(c3.loaded == 1 && c3.reused == 4);
+    CHECK(arc_scan(TW, &b) == 0);
+    CHECK(a.n == b.n && !memcmp(a.box, b.box, (size_t)a.n * sizeof(arc_box)));
+    for (i = 0; i < a.n; i++)
+        if (!strcmp(a.box[i].dir, TW "/renamed by hand")) CHECK(a.box[i].bytes == before + 24);
+    arc_free(&a); arc_free(&b);
+    arc_cache_free(&c1); arc_cache_free(&c2);
+
+    /* in use on another computer: read every time, its mark goes stale by itself */
+    put(TW "/Office 2/" ".in-use", "retroarchiver-owner 1\ncomputer\tOTHER-PC\nprocess\t7.1\nsince\t2026-11-10T09:00:00\n");
+    CHECK(arc_scan_cached(TW, &a, &c3, &c1) == 0);
+    CHECK(c1.loaded == 1 && c1.reused == 4);
+    arc_free(&a);
+    CHECK(arc_scan_cached(TW, &a, &c1, &c2) == 0);
+    CHECK(c2.loaded == 1 && c2.reused == 4);
+    for (i = 0; i < a.n; i++)
+        if (!strcmp(a.box[i].dir, TW "/Office 2")) CHECK(a.box[i].in_use && !strcmp(a.box[i].owner, "OTHER-PC"));
+    arc_free(&a);
+    u8_remove(TW "/Office 2/" ".in-use");
+    u8_remove(TW "/renamed by hand/data/more.bin");
+    arc_cache_free(&c1); arc_cache_free(&c2); arc_cache_free(&c3);
+    arc_free(&full);
+#undef TW
+}
+
 void test_archive(void)
 {
     arc_list l;
@@ -412,6 +461,7 @@ void test_archive(void)
     check_verify();
     check_digests();
     check_twins();
+    check_cache();
     check_below();
     /* a new, empty archive: no boxes, but no error */
     u8_mkdirs("tmp_unit/archivio_vuoto");

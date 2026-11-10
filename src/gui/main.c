@@ -3722,8 +3722,15 @@ static void start(void)
  * Like the SAMdisk check: a new re-read makes those still running
  * obsolete, and the result arrives with a PostMessage. */
 
-typedef struct { LONG gen; int quiet; char root[512], busy[600]; } arc_job;
-typedef struct { arc_list l; int missing, recovered, below_n, quiet; char below[256]; } arc_result;
+typedef struct { LONG gen; int quiet, cached; char root[512], busy[600]; arc_cache old; } arc_job;
+typedef struct { arc_list l; int missing, recovered, below_n, quiet; char below[256]; arc_cache fresh; } arc_result;
+
+/* what the last scan read (archive.h): the next one reads only the boxes
+ * whose folders changed. Archive > Refresh and F5 read everything again.
+ * Each scan works on its own copy and brings back a new one: no thread
+ * ever shares it */
+static arc_cache g_arc_cache;
+static int g_arc_full;                  /* the scan about to start reads every box */
 
 /* an edit left halfway (a power cut, the program closed): finished or
  * undone before the boxes are read, so the archive never shows a mix */
@@ -3753,11 +3760,17 @@ static DWORD WINAPI archive_worker(LPVOID p)
             u8_listdir(job->root, recover_one, &x);
             r->recovered = x.n;
         }
-        if (r->missing || arc_scan(job->root, &r->l)) memset(&r->l, 0, sizeof(r->l));
+        if (r->missing || arc_scan_cached(job->root, &r->l, job->cached ? &job->old : NULL, &r->fresh)) {
+            memset(&r->l, 0, sizeof(r->l));
+            arc_cache_free(&r->fresh);
+        }
         /* nothing here: one look at the level below, to say where the boxes are */
         if (!r->missing && !r->l.n) r->below_n = arc_scan_below(job->root, r->below, sizeof(r->below));
-        if (!PostMessageW(g_wnd, WM_APP_ARCHIVE, (WPARAM)job->gen, (LPARAM)r)) { arc_free(&r->l); free(r); }
+        if (!PostMessageW(g_wnd, WM_APP_ARCHIVE, (WPARAM)job->gen, (LPARAM)r)) {
+            arc_free(&r->l); arc_cache_free(&r->fresh); free(r);
+        }
     }
+    arc_cache_free(&job->old);
     free(job);
     return 0;
 }
@@ -3787,12 +3800,14 @@ static void archive_scan_mode(int quiet)
     }
     if (!job) return;
     job->quiet = quiet;
+    job->cached = !g_arc_full && arc_cache_copy(&job->old, &g_arc_cache) == 0;
+    g_arc_full = 0;
     str_copy(job->root, sizeof(job->root), g_arc_root);
     if (g_running || g_saving) str_copy(job->busy, sizeof(job->busy), g_bagdir);
     job->gen = g_arc_gen;
     th = CreateThread(NULL, 0, archive_worker, job, 0, NULL);
     if (th) CloseHandle(th);
-    else free(job);
+    else { arc_cache_free(&job->old); free(job); }
 }
 
 static void archive_scan(void) { archive_scan_mode(0); }
@@ -3803,6 +3818,7 @@ static void archive_scan(void) { archive_scan_mode(0); }
 static void archive_refresh(void)
 {
     if (g_view != V_ARCHIVE || g_saving) return;
+    g_arc_full = 1;
     archive_scan();
 }
 
@@ -4020,7 +4036,10 @@ static void on_archive(WPARAM gen, arc_result *r)
 {
     char want[600];
     int was_empty = g_arc_empty, was_below = g_arc_below_n, recovered;
-    if ((LONG)gen != g_arc_gen) { arc_free(&r->l); free(r); return; }
+    if ((LONG)gen != g_arc_gen) { arc_free(&r->l); arc_cache_free(&r->fresh); free(r); return; }
+    arc_cache_free(&g_arc_cache);
+    g_arc_cache = r->fresh;
+    memset(&r->fresh, 0, sizeof(r->fresh));
     /* nothing changed while the user was elsewhere: the screen stays as it
      * is, selection and scrolling included */
     if (r->quiet && g_arc_loaded && archive_same(r)) { arc_free(&r->l); free(r); return; }

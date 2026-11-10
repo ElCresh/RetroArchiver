@@ -28,6 +28,13 @@ long long u8_mtime(const char *path);
 /* calls fn for each entry, except . and .. ; 0 ok, -1 if the folder does not open */
 int   u8_listdir(const char *dir,
                  void (*fn)(void *ctx, const char *name, int isdir), void *ctx);
+/* the same with what the listing already knows about each entry, at no
+ * further cost on a network drive: its size (0 for a folder) and a stamp
+ * that changes when it is written again (not a time to show: its unit
+ * depends on the system) */
+int   u8_scandir(const char *dir,
+                 void (*fn)(void *ctx, const char *name, int isdir, long long size, long long stamp),
+                 void *ctx);
 /* subfolders too: fn receives, for files only, the path relative to dir
  * with '/' as separator ("CD01/CD01.cue"); 0 ok, -1 if dir does not open */
 int   u8_walk(const char *dir, void (*fn)(void *ctx, const char *rel), void *ctx);
