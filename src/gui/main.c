@@ -6542,6 +6542,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show_cmd)
         if (dir[0] != L'%' && _snwprintf(thumbs, MAX_PATH, L"%ls\\thumbs", dir) > 0) {
             thumbs[MAX_PATH - 1] = 0;
             imgdec_cache_dir(thumbs);
+            imgdec_cache_prune();
         }
     }
     set_get(&g_set, UILANG_SEC, UILANG_KEY, L"", g_uilang, CODE_LEN);

@@ -23,6 +23,10 @@ HBITMAP imgdec_fit(const wchar_t *path, int maxw, int maxh, int *w, int *h);
 /* where the thumbnails are kept (%APPDATA%\RetroArchiver\thumbs), created
  * when the first one is written */
 void imgdec_cache_dir(const wchar_t *dir);
+/* in a thread: the thumbnails not shown for a long time, or beyond the
+ * cache's size, are deleted (thumb_prune.h). Only files the cache itself
+ * wrote, only in that folder. Call it once, after imgdec_cache_dir */
+void imgdec_cache_prune(void);
 /* a size x size thumbnail of the picture, centred on white: from the cache
  * if sha256 (may be "" or NULL: no cache) has one, otherwise decoded and
  * kept there. NULL if it cannot be decoded */

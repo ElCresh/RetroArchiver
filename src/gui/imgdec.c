@@ -1,4 +1,6 @@
 #include "gui/imgdec.h"
+#include "gui/thumb_prune.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -97,6 +99,82 @@ void imgdec_cache_dir(const wchar_t *dir)
     g_cache[MAX_PATH - 1] = 0;
 }
 
+/* seconds between a file time and now; 0 for one in the future */
+static long long age_of(const FILETIME *ft)
+{
+    FILETIME now; ULARGE_INTEGER a, b;
+    GetSystemTimeAsFileTime(&now);
+    a.LowPart = now.dwLowDateTime; a.HighPart = now.dwHighDateTime;
+    b.LowPart = ft->dwLowDateTime; b.HighPart = ft->dwHighDateTime;
+    return a.QuadPart > b.QuadPart ? (long long)((a.QuadPart - b.QuadPart) / 10000000ULL) : 0;
+}
+
+/* a thumbnail just read from the cache was shown now: its date says so, and
+ * the pruning keeps the ones shown most recently */
+static void cache_touch(const wchar_t *file)
+{
+    WIN32_FILE_ATTRIBUTE_DATA d; FILETIME now; HANDLE f;
+    if (!GetFileAttributesExW(file, GetFileExInfoStandard, &d) || age_of(&d.ftLastWriteTime) < THUMB_TOUCH_S) return;
+    f = CreateFileW(file, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    GetSystemTimeAsFileTime(&now);
+    SetFileTime(f, NULL, NULL, &now);
+    CloseHandle(f);
+}
+
+/* the files of the cache folder that are the cache's own */
+static thumb_file *cache_list(const wchar_t *dir, int *n)
+{
+    wchar_t pat[MAX_PATH + 4]; WIN32_FIND_DATAW fd; HANDLE h; thumb_file *f = NULL, *nf; int cap = 0, i;
+    *n = 0;
+    _snwprintf(pat, MAX_PATH + 4, L"%ls\\*", dir); pat[MAX_PATH + 3] = 0;
+    if ((h = FindFirstFileW(pat, &fd)) == INVALID_HANDLE_VALUE) return NULL;
+    do {
+        char name[96];
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        for (i = 0; fd.cFileName[i] && fd.cFileName[i] < 128 && i < 95; i++) name[i] = (char)fd.cFileName[i];
+        name[i] = 0;
+        if (fd.cFileName[i] || !thumb_cache_name(name)) continue;      /* not ours: never touched */
+        if (*n == cap) {
+            cap = cap ? cap * 2 : 256;
+            if (!(nf = (thumb_file *)realloc(f, (size_t)cap * sizeof(*f)))) break;
+            f = nf;
+        }
+        memset(&f[*n], 0, sizeof(*f));
+        memcpy(f[*n].name, name, sizeof(name));
+        f[*n].size = ((long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+        f[*n].age_s = age_of(&fd.ftLastWriteTime);
+        ++*n;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return f;
+}
+
+static DWORD WINAPI prune_thread(LPVOID p)
+{
+    wchar_t *dir = (wchar_t *)p, file[MAX_PATH + 100]; thumb_file *f; int n, i;
+    f = cache_list(dir, &n);
+    if (f && thumb_prune_plan(f, n, (long long)THUMB_KEEP_DAYS * 24 * 60 * 60, THUMB_MAX_BYTES))
+        for (i = 0; i < n; i++) {
+            if (!f[i].drop) continue;
+            _snwprintf(file, MAX_PATH + 100, L"%ls\\%hs", dir, f[i].name); file[MAX_PATH + 99] = 0;
+            DeleteFileW(file);
+        }
+    free(f);
+    free(dir);
+    return 0;
+}
+
+void imgdec_cache_prune(void)
+{
+    wchar_t *dir; HANDLE th;
+    if (!g_cache[0] || !(dir = _wcsdup(g_cache))) return;
+    th = CreateThread(NULL, 0, prune_thread, dir, 0, NULL);
+    if (th) { SetThreadPriority(th, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(th); }
+    else free(dir);
+}
+
 /* a size x size 24-bit DIB section, white; bits gets its pixels */
 static HBITMAP canvas(int size, void **bits)
 {
@@ -149,7 +227,7 @@ HBITMAP imgdec_thumb(const wchar_t *path, const char *sha256, int size)
     int cached = cache_path(sha256, size, file, MAX_PATH);
     if (cached) {
         out = (HBITMAP)LoadImageW(NULL, file, IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE | LR_CREATEDIBSECTION);
-        if (out) return out;
+        if (out) { cache_touch(file); return out; }
     }
     if (!(pic = imgdec_fit(path, size, size, &w, &h))) return NULL;
     if (!(out = canvas(size, &bits))) { DeleteObject(pic); return NULL; }

@@ -26,8 +26,8 @@ CORE   = $(filter-out $(NET_C),$(wildcard src/core/*.c))
 CORE_H = $(wildcard src/core/*.h)
 UNIT   = $(wildcard tests/unit/*.c)
 # the window's languages: portable C, tested with the core
-LANG_C = src/gui/lang.c src/gui/arc_text.c
-LANG_H = src/gui/lang.h src/gui/lang_en.h src/gui/arc_text.h src/core/messages.h src/core/messages_list.h
+LANG_C = src/gui/lang.c src/gui/arc_text.c src/gui/thumb_prune.c
+LANG_H = src/gui/lang.h src/gui/lang_en.h src/gui/arc_text.h src/gui/thumb_prune.h src/core/messages.h src/core/messages_list.h
 LANGS  = $(wildcard lang/*.lng)
 
 # BearSSL (third_party/bearssl, unmodified): a static library for each

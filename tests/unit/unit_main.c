@@ -27,6 +27,7 @@ int main(void)
     test_boximg();
     test_optical();
     test_arc_text();
+    test_thumb_prune();           /* src/gui/thumb_prune.c: portable too */
     test_https();                   /* against tests/fake_https.c on 127.0.0.1 */
     test_iaupload();                /* the same fake server, as Archive.org */
     test_lang();                    /* src/gui/lang.c: portable, tested here */

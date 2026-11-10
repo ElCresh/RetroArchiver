@@ -38,6 +38,7 @@ void test_session_edit(void);
 void test_optical(void);
 void test_lang(void);
 void test_arc_text(void);
+void test_thumb_prune(void);
 void test_https(void);
 void test_iaupload(void);
 
