@@ -763,6 +763,28 @@ static void test_upload_problems(void)
     sb_free(&err);
 }
 
+/* the file whoever starts an upload is warned about: the biggest that goes,
+ * with sizes that do not fit in 32 bits */
+static void test_plan_biggest(void)
+{
+    ia_files p; ia_file f; const ia_file *big;
+    memset(&p, 0, sizeof(p));
+    CHECK(ia_plan_biggest(&p, 1) == NULL);
+    memset(&f, 0, sizeof(f));
+    str_copy(f.name, sizeof(f.name), "data/DVD01/DVD01.iso"); f.size = 4700000000LL; f.what = IA_F_SAME;
+    ia_files_add(&p, &f);
+    str_copy(f.name, sizeof(f.name), "data/CD01/CD01.bin"); f.size = 700000000LL; f.what = IA_F_NEW;
+    ia_files_add(&p, &f);
+    str_copy(f.name, sizeof(f.name), "data/gone.bin"); f.size = 9000000000LL; f.what = IA_F_REMOVED;
+    ia_files_add(&p, &f);
+    big = ia_plan_biggest(&p, 1);                   /* a first upload: everything goes */
+    CHECK(big && big->size == 4700000000LL && big->size >= IA_BIG_FILE);
+    big = ia_plan_biggest(&p, 0);                   /* an update: the DVD is already there */
+    CHECK(big && !strcmp(big->name, "data/CD01/CD01.bin") && big->size < IA_BIG_FILE);
+    CHECK(ia_files_bytes(&p, -1) > 0x100000000LL);
+    ia_files_free(&p);
+}
+
 /* a file changed on the disk since the box was closed: nothing is sent */
 static void test_changed_file(void)
 {
@@ -1145,6 +1167,7 @@ void test_iaupload(void)
     test_ia_fields();
     test_ia_history();
     test_plan();
+    test_plan_biggest();
     test_can_upload();
     test_item_fields();
     if (!server_start() || !read_ports()) {

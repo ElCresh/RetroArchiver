@@ -771,6 +771,7 @@ iaup.what.removed=tolto
 iaup.total=%d file, %ls
 iaup.warning=L'item sarà pubblico su archive.org, visibile e scaricabile da chiunque. Non si potrà cancellare: solo chiedere la rimozione ad Archive.org. I diritti del software restano all'editore: carica solo ciò che puoi pubblicare.
 iaup.understood=Ho capito
+iaup.big.file=%ls è di %ls GB. Archive.org prende ogni file con una sola richiesta: se la connessione cade mentre sale, quel file riparte dall'inizio (i file già inviati non si rimandano). Usa una connessione via cavo e lascia il PC acceso finché non finisce.\n\nAvvio il caricamento?
 iaup.upload=Carica
 iaup.stop=Interrompi
 iaup.resume=Riprendi

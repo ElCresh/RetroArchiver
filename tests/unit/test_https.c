@@ -401,6 +401,35 @@ static void test_upload(void)
     seen.stop_at = 0;
     CHECK(https_do(c, &rq, &rs) == HTTPS_OK && rs.status == 200 && !rs.reused);
 
+#ifndef _WIN32
+    /* a file over 4 GB (a DVD image): its size and a part beyond the 4 GB
+     * mark, where a 32-bit position would wrap. Sparse, in /tmp: on NTFS
+     * the hole would be written out */
+    {
+        static const char big[] = "/tmp/retroarchiver_unit_big.bin";
+        const long long hole = 4LL * 1024 * 1024 * 1024 + 123;
+        unsigned char tail[5000]; unsigned char d[32]; char hex[65], want[128];
+        sha256_ctx sh; FILE *bf = fopen(big, "wb"); int k;
+        for (k = 0; k < 5000; k++) tail[k] = (unsigned char)(k * 7 + 3);
+        CHECK(bf != NULL);
+        if (bf) {
+            CHECK(fseek(bf, (long)hole, SEEK_SET) == 0 && fwrite(tail, 1, 5000, bf) == 5000);
+            fclose(bf);
+            CHECK(u8_filesize(big) == hole + 5000);
+            rq.body_file = big; rq.file_offset = hole + 1000; rq.file_len = 3000; rq.on_body = NULL;
+            CHECK(https_do(c, &rq, &rs) == HTTPS_OK && rs.status == 200);
+            sha256_init(&sh); sha256_update(&sh, tail + 1000, 3000); sha256_final(&sh, d);
+            sha256_hex(d, hex);
+            snprintf(want, sizeof(want), "len=3000 sha256=%s", hex);
+            CHECK_STR(rs.body.s, want);
+            /* to the end of the file, the length worked out from its size */
+            rq.file_offset = hole; rq.file_len = -1;
+            CHECK(https_do(c, &rq, &rs) == HTTPS_OK && rs.status == 200);
+            CHECK(rs.body.s && !strncmp(rs.body.s, "len=5000 ", 9));
+            remove(big);
+        }
+    }
+#endif
     /* a missing file, a part beyond the end */
     rq.body_file = "tmp_unit/missing.bin";
     CHECK(https_do(c, &rq, &rs) == HTTPS_ERR_FILE);

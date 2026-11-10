@@ -699,11 +699,26 @@ static void show_running(iudlg *d, int on)
     if (on) ShowWindow(GetDlgItem(d->dlg, IDC_IU_VERIFY), SW_HIDE);
 }
 
+/* A very big file (a DVD image) goes up in one request, hours long: said
+ * before the first byte leaves, not found out when the line drops. 1 to go on */
+static int big_file_ok(iudlg *d)
+{
+    const ia_file *big = ia_plan_biggest(&d->plan, !d->update || d->missing);
+    wchar_t name[400], gb[48], w[1200];
+    if (!big || big->size < IA_BIG_FILE) return 1;
+    to_w(big->name, name, 400);
+    lang_number((double)big->size / (1024.0 * 1024.0 * 1024.0), 1, gb, 48);
+    _snwprintf(w, 1200, tr(T_IAUP_BIG_FILE), name, gb);
+    w[1199] = 0;
+    return MessageBoxW(d->dlg, w, L"RetroArchiver", MB_ICONEXCLAMATION | MB_YESNO) == IDYES;
+}
+
 static void upload_start(iudlg *d, int verify)
 {
     iujob *j;
     HANDLE th;
     if (d->running || !ia_ident_ok(d->id)) return;
+    if (!verify && !big_file_ok(d)) return;
     if ((j = (iujob *)calloc(1, sizeof(iujob))) == NULL) return;
     d->verifying = j->verify = verify;
     fields_get(d, &d->sent);

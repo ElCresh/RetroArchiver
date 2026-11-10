@@ -35,6 +35,13 @@
 #define IA_HEADER_MAX 2000
 /* the tries of a PUT that the network broke, and the seconds between them */
 #define IA_PUT_TRIES 3
+/* Each file goes up with one PUT: Archive.org's IA-S3 documentation states
+ * no size limit for it, and of multipart uploads says only that they are
+ * supported (no part sizes, no word on Content-MD5 or on the item's
+ * digests), so they are not used. A connection lost during a PUT sends that
+ * file again from its first byte: from this size on, whoever starts the
+ * upload is told so before it begins */
+#define IA_BIG_FILE (2LL * 1024 * 1024 * 1024)
 /* how long Archive.org is given to archive the files, and how often it is asked */
 #define IA_TASK_WAIT_S 60
 #define IA_TASK_POLL_S 10
@@ -165,6 +172,10 @@ int  ia_item_read(const ia_config *cfg, const char *id, ia_meta *live, ia_result
  * prev (may be NULL) is the record of the last upload: each file then says
  * whether it is the same, new, changed or (at the end) removed. */
 int  ia_plan(const char *bagdir, const ia_record *prev, ia_files *out, strbuf *err);
+
+/* the biggest file of the plan that would go up (new or changed; every
+ * file when first is nonzero, a first upload): NULL if none */
+const ia_file *ia_plan_biggest(const ia_files *plan, int first);
 
 /* ---- the upload ---- */
 

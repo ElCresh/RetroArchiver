@@ -1595,6 +1595,18 @@ static void record_event(ia_record *rec, const char *action, const char *extra)
     ia_record_event(rec, entry);
 }
 
+const ia_file *ia_plan_biggest(const ia_files *plan, int first)
+{
+    const ia_file *big = NULL; int i;
+    for (i = 0; plan && i < plan->n; i++) {
+        const ia_file *f = &plan->f[i];
+        if (f->what == IA_F_REMOVED) continue;
+        if (!first && f->what != IA_F_NEW && f->what != IA_F_CHANGED) continue;
+        if (!big || f->size > big->size) big = f;
+    }
+    return big;
+}
+
 static int upload(const ia_config *cfg, const ia_host *host, ia_result *out)
 {
     ia_run r;
@@ -1737,6 +1749,12 @@ static int upload(const ia_config *cfg, const ia_host *host, ia_result *out)
     for (i = 0; i < plan.n; i++)
         if (!upd || plan.f[i].what == IA_F_NEW || plan.f[i].what == IA_F_CHANGED) total += plan.f[i].size;
 
+    {
+        const ia_file *big = ia_plan_biggest(&plan, !upd);
+        if (big && big->size >= IA_BIG_FILE)
+            ia_log(&r, "%s is %lld bytes and goes up in one request: if the connection is lost "
+                       "it starts again from its first byte", big->name, big->size);
+    }
     r.pr.files = plan.n;
     r.pr.total = total;
     tell(&r, IA_PH_PREPARE);
