@@ -436,6 +436,7 @@ static void result_text(const iudlg *d, const ia_result *r, wchar_t *out, int n)
     case IA_ERR_CANCELED:
         _snwprintf(out, (size_t)n, tr(T_IAUP_DONE_STOPPED), r->files_sent);
         break;
+    case IA_ERR_GONE:    _snwprintf(out, (size_t)n, tr(T_IAUP_VFY_GONE), id); break;
     case IA_ERR_KEYS:    put_w(out, n, tr(T_IAUP_ERR_KEYS)); break;
     case IA_ERR_TAKEN:   _snwprintf(out, (size_t)n, tr(T_IAUP_ERR_TAKEN), id); break;
     case IA_ERR_IDENT:   put_w(out, n, tr(T_IAUP_ID_BAD)); break;

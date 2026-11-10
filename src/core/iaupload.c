@@ -1675,6 +1675,13 @@ static int upload(const ia_config *cfg, const ia_host *host, ia_result *out)
         r.cfg = &vc;
         ia_log(&r, "Verifying %s against the upload of %s", out->identifier,
                rec.updated[0] ? rec.updated : rec.created);
+        /* removed there, or forgotten by test_collection after 30 days */
+        if ((ok = item_there(&r, cfg->identifier)) < 0) { rc = out->why; goto out; }
+        if (!ok) {
+            ia_log(&r, "%s is no longer on Archive.org: upload the box again", out->identifier);
+            rc = out->why = IA_ERR_GONE;
+            goto out;
+        }
         ok = tasks_done(&r, cfg->identifier, &bad, &grc);
         if (grc != IA_OK) { rc = grc; goto out; }
         if (bad > 0) {

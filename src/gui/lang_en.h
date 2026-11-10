@@ -707,6 +707,7 @@ T(T_IAUP_TITLE_UPD,      "iaup.title.update",        L"Archive.org update - %ls"
 T(T_IAUP_UPDATE,         "iaup.update",              L"Update")
 T(T_IAUP_VERIFY,         "iaup.verify",              L"Verify")
 T(T_IAUP_VFY_OK,         "iaup.verify.ok",           L"Verified: the item has the files and the fields of the last upload, MD5 and SHA-1 the same. Nothing was sent.")
+T(T_IAUP_VFY_GONE,       "iaup.verify.gone",         L"The item %ls is no longer on Archive.org: it was removed there, or it was in a test collection, which forgets its items after 30 days. Nothing was changed here. Press Upload to send the box again from the start.")
 T(T_IAUP_VFY_PENDING,    "iaup.verify.pending",      L"Archive.org has not finished archiving the files: the item does not have them all yet. Press Verify again later.")
 T(T_IAUP_READING,        "iaup.reading",             L"Reading the item on Archive.org...")
 T(T_IAUP_UPD_SUMMARY,    "iaup.update.summary",      L"The item is already public. %ls %d files go up (%ls), %d are removed (they stay in the item's history), %d stay as they are.")

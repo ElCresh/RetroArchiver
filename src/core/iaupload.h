@@ -57,7 +57,8 @@ enum {
     IA_ERR_PENDING,       /* everything went up; Archive.org is still archiving */
     IA_ERR_SPAM,          /* Archive.org says the item looks like spam */
     IA_ERR_RECORD,        /* the record could not be written */
-    IA_ERR_MEM
+    IA_ERR_MEM,
+    IA_ERR_GONE           /* Verify: the item is no longer on Archive.org */
 };
 
 /* why a box cannot be uploaded */
@@ -177,7 +178,10 @@ int  ia_plan(const char *bagdir, const ia_record *prev, ia_files *out, strbuf *e
  * is read and compared with the files and the fields the record says went
  * up (the box may have changed since), and the record gets the outcome:
  * IA_OK and verified, IA_ERR_VERIFY and failed, IA_ERR_PENDING (the record
- * stays as it was) while Archive.org still has tasks and the item differs. */
+ * stays as it was) while Archive.org still has tasks and the item differs.
+ * An item that is no longer there is IA_ERR_GONE, not a list of missing
+ * files: the record stays as it was, and the next upload sends the box
+ * again from the start. */
 int  ia_upload(const ia_config *cfg, const ia_host *host, ia_result *out);
 
 /* the journal of an upload under way: one line per finished file. A

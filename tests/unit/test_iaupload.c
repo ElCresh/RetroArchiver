@@ -720,6 +720,31 @@ static void test_upload_problems(void)
         }
     }
 
+    /* Verify on an item that is no longer there: said as such, not as a
+     * list of missing files; the record stays, and the next upload sends
+     * the whole box again */
+    {
+        ia_record rec;
+        item_reset();
+        sb_init(&err);
+        CHECK(ia_meta_from_box(bag, NULL, &m, &err) == 0);
+        sb_free(&err);
+        cfg = make_cfg(bag, &m, "antico-ms-dos-ita", md, s3, NULL);
+        cfg.verify_only = 1;
+        memset(&h, 0, sizeof(h));
+        host = make_host(&h);
+        CHECK(ia_upload(&cfg, &host, &res) == IA_ERR_GONE);
+        CHECK(res.files_sent == 0 && res.mismatch == 0);
+        CHECK(ia_record_load(bag, &rec) && ia_record_made(&rec));
+        ia_record_free(&rec);
+        cfg.verify_only = 0;
+        memset(&h, 0, sizeof(h));
+        host = make_host(&h);
+        CHECK(ia_upload(&cfg, &host, &res) == IA_OK);
+        CHECK(!res.update && res.files_sent > 0);
+        CHECK(ia_box_state(bag, NULL) == IA_ST_VERIFIED);
+    }
+
     /* the item belongs to somebody else: a 403 on an item that exists */
     item_reset();
     memset(&h, 0, sizeof(h));
