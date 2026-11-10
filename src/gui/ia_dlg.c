@@ -409,8 +409,8 @@ static void tls_text(const iudlg *d, const tls_info *ti, wchar_t *out, int n)
 static const wchar_t *box_why_text(int why)
 {
     static const int k[] = { 0, T_IAUP_BOX_NOTBOX, T_IAUP_BOX_OPEN, T_IAUP_BOX_BROKEN,
-                             T_IAUP_BOX_EDITING, T_IAUP_BOX_OLD };
-    return tr(k[why > IA_BOX_OK && why <= IA_BOX_OLD ? why : IA_BOX_NOTBOX]);
+                             T_IAUP_BOX_EDITING, T_IAUP_BOX_OLD, T_IAUP_BOX_INUSE };
+    return tr(k[why > IA_BOX_OK && why <= IA_BOX_INUSE ? why : IA_BOX_NOTBOX]);
 }
 
 static void result_text(const iudlg *d, const ia_result *r, wchar_t *out, int n)

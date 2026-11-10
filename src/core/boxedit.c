@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "boxedit.h"
+#include "boxown.h"
 #include "archive.h"
 #include "fsu8.h"
 #include "messages.h"
@@ -32,7 +33,12 @@ int boxedit_editable(const char *bagdir, strbuf *why)
     arc_box *a = (arc_box *)calloc(1, sizeof(arc_box)); int ok = 0;
     if (!a) return 0;
     if (!arc_load(bagdir, a)) sb_printf(why, M_EDIT_NOT_BOX, bagdir);
-    else if (a->editing)
+    else if (a->in_use) {
+        boxown_info who;
+        str_copy(who.computer, sizeof(who.computer), a->owner);
+        str_copy(who.since, sizeof(who.since), a->owner_since);
+        boxown_busy_text(why, &who);
+    } else if (a->editing)
         sb_puts(why, M_EDIT_INTERRUPTED);
     else if (a->state == ARC_OPEN) sb_puts(why, M_EDIT_OPEN);
     else if (a->state == ARC_BROKEN) sb_printf(why, M_EDIT_UNREADABLE, a->error);
@@ -366,7 +372,7 @@ int boxedit_whole(const char *bagdir, bag_digests *ok, strbuf *err)
     return -1;
 }
 
-int boxedit_save_data(const char *bagdir, const meta_box *edited, const char *reason,
+static int save_data(const char *bagdir, const meta_box *edited, const char *reason,
                       char *newbagdir, size_t n, strbuf *err)
 {
     meta_box *old = meta_new(), *nb = meta_new();
@@ -552,6 +558,19 @@ static void with_bad(const bag_digests *known, const bag_digests *bad, bag_diges
         if (bag_digests_find(out, bad->rel[i]) < 0) bag_digests_add(out, bad->rel[i], bad->hex[i]);
 }
 
+/* the box is this process's while it is checked and changed: the check of
+ * a whole box takes minutes */
+int boxedit_save_data(const char *bagdir, const meta_box *edited, const char *reason,
+                      char *newbagdir, size_t n, strbuf *err)
+{
+    int rc;
+    str_copy(newbagdir, n, bagdir);
+    if (boxown_take_err(bagdir, err)) return -1;
+    rc = save_data(bagdir, edited, reason, newbagdir, n, err);
+    boxown_release(newbagdir);
+    return rc;
+}
+
 int boxedit_commit_disk(const char *bagdir, meta_box *box, const edit_disk *e, bag_digests *known,
                         const bag_digests *bad, meta_tech_fn tech, void *ctx, strbuf *err)
 {
@@ -662,6 +681,7 @@ int boxedit_convert(const char *bagdir, conv_why *whyp, strbuf *err)
 {
     char dir[1024], fin[1040], data[1040], p[1100]; strbuf log; arc_box *a; meta_box *old = NULL, *nb = NULL;
     json_writer w; txn_moves m; bag_digests ok; boxedit_keep kt; arc_check ck; conv_why spare; int rc = -1;
+    int held = 0;
     conv_why *why = whyp ? whyp : &spare;
 
     memset(why, 0, sizeof(*why));
@@ -679,6 +699,8 @@ int boxedit_convert(const char *bagdir, conv_why *whyp, strbuf *err)
     }
     sb_free(&log);
     str_copy(dir, sizeof(dir), fin);
+    if (boxown_take_err(dir, err)) goto out;
+    held = 1;
     if (!(a = (arc_box *)calloc(1, sizeof(arc_box)))) { sb_puts(err, M_EDIT_NOMEM); goto out; }
     if (!arc_load(dir, a)) { sb_printf(err, M_EDIT_NOT_BOX, dir); WHY(CONV_NOT_A_BOX); }
     else if (a->state == ARC_OPEN) { sb_puts(err, "the box is still open: resume it, closing it converts it"); WHY(CONV_OPEN); }
@@ -739,6 +761,7 @@ int boxedit_convert(const char *bagdir, conv_why *whyp, strbuf *err)
         free(left.name);
     }
 out:
+    if (held) boxown_release(dir);
     jw_free(&w);
     txn_free(&m);
     bag_digests_free(&ok);

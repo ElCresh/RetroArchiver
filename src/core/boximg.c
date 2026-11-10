@@ -4,6 +4,7 @@
 #include <string.h>
 #include "boximg.h"
 #include "boxedit.h"
+#include "boxown.h"
 #include "boxtxn.h"
 #include "fsu8.h"
 #include "messages.h"
@@ -569,7 +570,7 @@ static void tidy(const char *bagdir, const meta_box *nb)
     if (u8_isdir(p) && u8_treesize(p) == 0) u8_rmtree(p);
 }
 
-int boximg_save(const char *bagdir, const img_list *want, const char *reason, const img_host *host,
+static int save_images(const char *bagdir, const img_list *want, const char *reason, const img_host *host,
                 img_result *res, strbuf *err)
 {
     save_ctx s; meta_box *old = meta_new(), *nb = meta_new(); img_change one; img_result spare;
@@ -649,5 +650,18 @@ out:
     free(s.taken);
     meta_delete(old);
     meta_delete(nb);
+    return rc;
+}
+
+/* the box is this process's from the first copy into editing/ to the end:
+ * until the journal is written, another computer would take that folder
+ * for the leftovers of an interruption */
+int boximg_save(const char *bagdir, const img_list *want, const char *reason, const img_host *host,
+                img_result *res, strbuf *err)
+{
+    int rc;
+    if (boxown_take_err(bagdir, err)) { if (res) memset(res, 0, sizeof(*res)); return -1; }
+    rc = save_images(bagdir, want, reason, host, res, err);
+    boxown_release(bagdir);
     return rc;
 }

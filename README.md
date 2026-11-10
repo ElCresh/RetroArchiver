@@ -150,6 +150,15 @@ subfolder that holds the boxes if they are one level down. Two folders
 holding the same box are marked, and nothing is resumed or edited until
 one of them is moved away.
 
+The archive can be a network share opened from more than one PC. While a
+PC works on a box (a read, an edit, a conversion, an upload) the box's
+folder holds a `.in-use` file with that computer's name, refreshed every
+minute and removed at the end. Another PC shows the box as in use on that
+computer and does nothing to it: it does not resume, edit or delete it,
+and it does not finish or undo the change under way there. If the PC at
+work crashes, the box frees itself ten minutes after its last sign of
+life, measured on the file server's clock.
+
 ### Freeing space
 
 Failed and duplicate reads are set aside in `set-aside\`, outside the

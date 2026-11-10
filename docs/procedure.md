@@ -164,6 +164,29 @@ still find them.
   refreshes by itself when you come back to the window from another
   program.
 
+## One archive, two computers
+
+The archive can sit on a network share opened by more than one PC. While
+a PC reads, edits, converts or uploads a box, or attaches images to it,
+the box's folder holds a small file, `.in-use`: the computer's name, the
+process and when the work began. That PC writes it again every minute
+(the file's modification time is its sign of life) and removes it when
+the work ends. It is outside the manifests and is never uploaded.
+
+On the other PC the box shows as **in use on NAME** in the list and in
+the detail pane, and Resume, Edit, Images, Delete, Free space, the upload
+and `dskrun` stop with a message that names the computer and since when.
+Above all, the half-done edit they see in `editing/` is not treated as an
+interruption: it is neither finished nor undone from there.
+
+If the PC at work crashes or loses the network, the mark goes stale: ten
+minutes after its last sign of life any PC takes the box over and the
+interrupted change is finished or undone as usual. On the same PC that
+happens at once, because the process that wrote the mark no longer runs.
+The ten minutes are measured on the file server's clock (the mark's time
+against that of a file written at that moment in the same folder), so the
+clocks of the two PCs need not agree.
+
 ## Images of the box
 
 A closed box can hold the scans of what it is made of: the box itself

@@ -1242,6 +1242,18 @@ rc, out = run("Aperto da rileggere", 0, [], [""], ["--reread", "floppy1"])
 ok("reread: an open box is refused", rc == 2 and "still open" in out, out)
 rc, out = run("Rilettura", 0, [], [""], ["--reread", "floppy9"])
 ok("reread: a medium the box does not have", rc == 2 and "floppy 9" in out, out)
+# another computer is working on the box (the archive on a share): nothing is touched
+b = bag("Rilettura")
+before = manifest(b)
+with open(os.path.join(b, ".in-use"), "w", encoding="utf-8") as f:
+    f.write("retroarchiver-owner 1\ncomputer\tOTHER-PC\nprocess\t4242.1\nsince\t2026-11-10T09:00:00\n")
+rc, out = run("Rilettura", 0, [], [""], ["--reread", "floppy1"])
+ok("in use elsewhere: --reread is refused and says who has the box",
+   rc == 2 and "in use on computer OTHER-PC (since 2026-11-10T09:00:00)" in out, out)
+ok("in use elsewhere: the box and the mark are as they were",
+   manifest(b) == before and os.path.exists(os.path.join(b, ".in-use"))
+   and not os.path.exists(os.path.join(b, "editing")), out)
+os.remove(os.path.join(b, ".in-use"))
 mj = os.path.join(bag("Antico"), "data", "metadata.json")
 with open(mj, encoding="utf-8") as f:
     old_m = json.load(f)

@@ -30,6 +30,7 @@ void test_floppy(void);
 void test_session(void);
 void test_archive(void);
 void test_boxtxn(void);
+void test_boxown(void);
 void test_boxedit(void);
 void test_boxclean(void);
 void test_boximg(void);

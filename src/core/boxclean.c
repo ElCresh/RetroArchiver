@@ -5,6 +5,7 @@
 #include "boxclean.h"
 #include "bagit.h"
 #include "boxedit.h"
+#include "boxown.h"
 #include "fsu8.h"
 #include "session.h"
 #include "strbuf.h"
@@ -138,6 +139,7 @@ static int cleanable(const char *bagdir)
     char p[1024]; int i;
     u8_join(p, sizeof(p), bagdir, "bagit.txt");
     if (!u8_exists(p) || bag_is_open(bagdir)) return 0;
+    if (boxown_check(bagdir, NULL) == BOXOWN_BUSY) return 0;       /* another computer is at work on it */
     for (i = 0; no[i]; i++) {
         u8_join(p, sizeof(p), bagdir, no[i]);
         if (u8_exists(p)) return 0;
@@ -176,6 +178,7 @@ int boxclean_rm_delete(void *ctx, const char *path, int isdir)
 int boxclean_run(const char *bagdir, const clean_plan *p, boxclean_rm rm, void *ctx)
 {
     char aside[1024], path[1024]; int i, failed = 0;
+    if (boxown_take(bagdir, NULL)) return p->n ? p->n : 1;         /* taken by another computer since the plan */
     u8_join(aside, sizeof(aside), bagdir, SESSION_ASIDE_DIR);
     for (i = 0; i < p->n; i++) {
         const clean_item *it = &p->item[i];
@@ -189,6 +192,7 @@ int boxclean_run(const char *bagdir, const clean_plan *p, boxclean_rm rm, void *
         } else if (rm(ctx, path, it->isdir)) failed++;
     }
     boxclean_tidy(bagdir);
+    boxown_release(bagdir);
     return failed;
 }
 

@@ -3,6 +3,7 @@
 #include <string.h>
 #include <ctype.h>
 #include "boxtxn.h"
+#include "boxown.h"
 #include "fsu8.h"
 #include "messages.h"
 #include "session.h"
@@ -371,10 +372,11 @@ static int rename_bag(const char *bagdir, const char *newdir, strbuf *err)
         if (same_ci(newdir, bagdir)) {
             snprintf(tmp, sizeof(tmp), "%s.tmp-rename", newdir);
             if (u8_rename_replace(bagdir, tmp) == 0) {
-                if (u8_rename_replace(tmp, newdir) == 0) return 0;
+                if (u8_rename_replace(tmp, newdir) == 0) { boxown_moved(bagdir, newdir); return 0; }
                 u8_rename_replace(tmp, bagdir);
             }
         } else if (u8_rename_replace(bagdir, newdir) == 0) {
+            boxown_moved(bagdir, newdir);
             return 0;
         }
     }
@@ -454,7 +456,7 @@ static int roll_back(const char *bagdir, const txn_moves *m, int done, int resto
 
 #define CRASH(k) do { if (g_crash == (k)) return -2; } while (0)
 
-int boxtxn_commit(const char *bagdir, const txn_moves *m, const meta_box *box, meta_tech_fn tech,
+static int commit(const char *bagdir, const txn_moves *m, const meta_box *box, meta_tech_fn tech,
                   void *ctx, const bag_digests *known, const char *newdir, strbuf *err)
 {
     bag_digests trusted; int rc, done = 0;
@@ -485,6 +487,19 @@ back:
     bag_digests_free(&trusted);
     roll_back(bagdir, m, done, 1);
     return -1;
+}
+
+/* the box is this process's from the first step to the last; a crash of the
+ * tests leaves the mark as a dead process would */
+int boxtxn_commit(const char *bagdir, const txn_moves *m, const meta_box *box, meta_tech_fn tech,
+                  void *ctx, const bag_digests *known, const char *newdir, strbuf *err)
+{
+    int rc;
+    if (boxown_take_err(bagdir, err)) return -1;
+    rc = commit(bagdir, m, box, tech, ctx, known, newdir, err);
+    if (rc == -2) { boxown_forget(bagdir); if (newdir) boxown_forget(newdir); }
+    else boxown_release(rc == 0 && newdir ? newdir : bagdir);
+    return rc;
 }
 
 /* ---- after an interruption ---- */
@@ -569,13 +584,10 @@ static int finish(const char *bagdir, const txn_moves *m, int *done, const meta_
     return rc;
 }
 
-int boxtxn_recover(const char *bagdir, meta_tech_fn tech, void *ctx, char *finaldir, size_t n,
+static int recover(const char *bagdir, meta_tech_fn tech, void *ctx, char *finaldir, size_t n,
                    strbuf *log)
 {
-    char p[1024], folder[300], newdir[1024]; txn_moves m; meta_box *box; int rc, done;
-    str_copy(finaldir, n, bagdir);
-    path_of(bagdir, BOXTXN_DIR, p, sizeof(p));
-    if (!u8_isdir(p)) return BOXTXN_NONE;
+    char folder[300], newdir[1024]; txn_moves m; meta_box *box; int rc, done;
     memset(&m, 0, sizeof(m));
     if (read_journal(bagdir, &m, folder, sizeof(folder))) {
         txn_free(&m);
@@ -616,5 +628,20 @@ int boxtxn_recover(const char *bagdir, meta_tech_fn tech, void *ctx, char *final
     }
     meta_delete(box);
     txn_free(&m);
+    return rc;
+}
+
+/* an editing/ that another computer is still working in is not an
+ * interruption: it is left alone, and log says who has the box */
+int boxtxn_recover(const char *bagdir, meta_tech_fn tech, void *ctx, char *finaldir, size_t n,
+                   strbuf *log)
+{
+    char p[1024]; int rc;
+    str_copy(finaldir, n, bagdir);
+    path_of(bagdir, BOXTXN_DIR, p, sizeof(p));
+    if (!u8_isdir(p)) return BOXTXN_NONE;
+    if (boxown_take_err(bagdir, log)) { if (log) sb_puts(log, "\n"); return -1; }
+    rc = recover(bagdir, tech, ctx, finaldir, n, log);
+    boxown_release(finaldir);       /* a rename moved the mark with the folder */
     return rc;
 }

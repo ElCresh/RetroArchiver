@@ -61,7 +61,8 @@ enum {
 };
 
 /* why a box cannot be uploaded */
-enum { IA_BOX_OK, IA_BOX_NOTBOX, IA_BOX_OPEN, IA_BOX_BROKEN, IA_BOX_EDITING, IA_BOX_OLD };
+enum { IA_BOX_OK, IA_BOX_NOTBOX, IA_BOX_OPEN, IA_BOX_BROKEN, IA_BOX_EDITING, IA_BOX_OLD,
+       IA_BOX_INUSE };          /* another computer is working on it (boxown.h) */
 /* IA_BOX_* for the bag in bagdir */
 int ia_box_can_upload(const char *bagdir);
 

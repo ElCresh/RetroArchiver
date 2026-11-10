@@ -4,6 +4,7 @@
 #include <string.h>
 #include <bearssl.h>
 #include "iaupload.h"
+#include "boxown.h"
 #include "archive.h"
 #include "b64.h"
 #include "bagit.h"
@@ -31,6 +32,7 @@ int ia_box_can_upload(const char *bagdir)
 {
     arc_box b;
     if (!arc_load(bagdir, &b)) return IA_BOX_NOTBOX;
+    if (b.in_use) return IA_BOX_INUSE;      /* whatever state the other computer has it in */
     if (b.state == ARC_OPEN) return IA_BOX_OPEN;
     if (b.state == ARC_BROKEN) return IA_BOX_BROKEN;
     if (b.editing) return IA_BOX_EDITING;
@@ -1593,7 +1595,7 @@ static void record_event(ia_record *rec, const char *action, const char *extra)
     ia_record_event(rec, entry);
 }
 
-int ia_upload(const ia_config *cfg, const ia_host *host, ia_result *out)
+static int upload(const ia_config *cfg, const ia_host *host, ia_result *out)
 {
     ia_run r;
     ia_files plan, done;
@@ -1861,4 +1863,23 @@ out:
     ia_files_free(&done);
     ia_record_free(&rec);
     return out->why;
+}
+
+/* the box is this process's for as long as the upload lasts (hours, for a
+ * big one): no other computer edits it meanwhile */
+int ia_upload(const ia_config *cfg, const ia_host *host, ia_result *out)
+{
+    strbuf err; int rc;
+    sb_init(&err);
+    if (boxown_take_err(cfg->bagdir, &err)) {
+        memset(out, 0, sizeof(*out));
+        out->box_why = IA_BOX_INUSE;
+        CP(out->detail, err.s ? err.s : "");
+        sb_free(&err);
+        return out->why = IA_ERR_BOX;
+    }
+    sb_free(&err);
+    rc = upload(cfg, host, out);
+    boxown_release(cfg->bagdir);
+    return rc;
 }

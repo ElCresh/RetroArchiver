@@ -224,6 +224,18 @@ long long u8_filesize(const char *path)
     return ((long long)d.nFileSizeHigh << 32) | d.nFileSizeLow;
 }
 
+long long u8_mtime(const char *path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA d; wchar_t *wp = wide(path); BOOL ok; unsigned long long t;
+    if (!wp) return -1;
+    ok = GetFileAttributesExW(wp, GetFileExInfoStandard, &d);
+    free(wp);
+    if (!ok) return -1;
+    /* 100 ns since 1601 */
+    t = ((unsigned long long)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
+    return (long long)(t / 10000000ULL) - 11644473600LL;
+}
+
 int u8_listdir(const char *dir, void (*fn)(void *, const char *, int), void *ctx)
 {
     char pat[1024]; wchar_t *wp; WIN32_FIND_DATAW fd; HANDLE h;
@@ -296,6 +308,12 @@ long long u8_filesize(const char *path)
     struct stat st;
     if (stat(path, &st) != 0 || S_ISDIR(st.st_mode)) return -1;
     return (long long)st.st_size;
+}
+
+long long u8_mtime(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 ? (long long)st.st_mtime : -1;
 }
 
 int u8_listdir(const char *dir, void (*fn)(void *, const char *, int), void *ctx)

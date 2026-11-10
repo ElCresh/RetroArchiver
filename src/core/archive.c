@@ -4,6 +4,7 @@
 #include "archive.h"
 #include "bagit.h"
 #include "boxclean.h"
+#include "boxown.h"
 #include "session.h"
 #include "fsu8.h"
 #include "messages.h"
@@ -180,7 +181,15 @@ int arc_load(const char *bagdir, arc_box *b)
     if (u8_exists(p)) b->old_format = 1;
     u8_join(p, sizeof(p), bagdir, BAG_EDIT_DIR);
     b->editing = u8_isdir(p);
-    if (m && !b->editing && !b->old_format && (b->state == ARC_COMPLETE || b->state == ARC_INCOMPLETE)) {
+    {
+        boxown_info who;
+        if (boxown_check(bagdir, &who) == BOXOWN_BUSY) {
+            b->in_use = 1;
+            CP(b->owner, who.computer);
+            CP(b->owner_since, who.since);
+        }
+    }
+    if (m && !b->editing && !b->in_use && !b->old_format && (b->state == ARC_COMPLETE || b->state == ARC_INCOMPLETE)) {
         clean_plan plan;
         boxclean_plan_box(bagdir, m, &plan);
         b->reclaim = plan.bytes;
@@ -311,6 +320,7 @@ int arc_tone(const arc_box *b)
 {
     if (b->state == ARC_BROKEN || b->errors) return TONE_BAD;
     if (b->twin) return TONE_WARN;         /* to look at before anything else is done with it */
+    if (b->in_use) return TONE_WARN;
     if (b->state == ARC_OPEN) return TONE_OPEN;
     if (b->state == ARC_INCOMPLETE || b->marginal || b->fragile) return TONE_WARN;
     return TONE_OK;
@@ -333,6 +343,7 @@ void arc_outcome(const arc_box *b, char *out, size_t n)
     add_part(&s, b->errors, "with errors", "with errors");
     if (!s.len) sb_puts(&s, b->state == ARC_BROKEN ? "unreadable" : "no media read");
     if (b->twin) sb_puts(&s, ", same box in another folder");
+    if (b->in_use) sb_printf(&s, ", in use on %s", b->owner);
     str_copy(out, n, s.s);
     sb_free(&s);
 }

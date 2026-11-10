@@ -69,6 +69,9 @@
 #define M_TXN_EXTRA "data/ in %s has files the new manifest does not list"
 #define M_TXN_RENAME "cannot rename %s (error %d): close the folder if it is open in Explorer or in another program and try again"
 
+/* boxown.c: another computer (or another RetroArchiver on this one) is working on the box */
+#define M_BOX_IN_USE "the box is in use on computer %s (since %s): finish or close the work there, then try again. If that computer stopped halfway, the box frees itself %d minutes after its last sign of life"
+
 /* boxedit.c */
 #define M_EDIT_NOT_BOX "%s is not a box"
 #define M_EDIT_INTERRUPTED "an edit of this box was interrupted: open the archive again to finish or undo it"

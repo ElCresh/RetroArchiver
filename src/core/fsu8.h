@@ -22,6 +22,9 @@ int   u8_rename_error(void);
 int   u8_exists(const char *path);             /* 1 if file or folder */
 int   u8_isdir(const char *path);
 long long u8_filesize(const char *path);       /* -1 if it does not exist */
+/* when a file or folder was last written, in seconds since 1970 as the disk
+ * (or the file server) reports it; -1 if it does not exist */
+long long u8_mtime(const char *path);
 /* calls fn for each entry, except . and .. ; 0 ok, -1 if the folder does not open */
 int   u8_listdir(const char *dir,
                  void (*fn)(void *ctx, const char *name, int isdir), void *ctx);

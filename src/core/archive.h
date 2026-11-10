@@ -33,6 +33,10 @@ typedef struct {
     char date[20];                  /* closing, or the last read if open */
     char error[300];                /* ARC_BROKEN: what is wrong */
     int  editing;                   /* an edit is under way, or was interrupted (editing/) */
+    /* another computer, or another RetroArchiver on this one, is working on
+     * the box (boxown.h): who, and since when. Nothing is done to it here */
+    int  in_use;
+    char owner[64], owner_since[20];
     int  old_format;                /* written by 261017: to convert before editing it */
     /* another folder of the archive holds the same box (title, edition and
      * language): that folder and its media with an image. Set by arc_scan;

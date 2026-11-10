@@ -31,6 +31,7 @@
 #include "core/boxedit.h"
 #include "core/boxclean.h"
 #include "core/boxtxn.h"
+#include "core/boxown.h"
 #include "core/iaupload.h"
 #include "gui/settings.h"
 #include "gui/lang.h"
@@ -4237,6 +4238,12 @@ static void paint_detail(HDC dc, int w, int h)
         _snwprintf(line, 1100, tr(T_DETAIL_TWIN), other, b->twin_archived, b->archived); line[1099] = 0;
         if (wcslen(t) + wcslen(line) + 2 < 1200) { wcscat(t, L"\n"); wcscat(t, line); }
     }
+    if (b->in_use) {                    /* who has it */
+        wchar_t who[80], since[40], line[700];
+        to_w(b->owner, who, 80); to_w(b->owner_since, since, 40);
+        _snwprintf(line, 700, tr(T_DETAIL_INUSE), who, since); line[699] = 0;
+        if (wcslen(t) + wcslen(line) + 2 < 1200) { wcscat(t, L"\n"); wcscat(t, line); }
+    }
     if (b->reclaim > 0) {               /* what Free space would take */
         wchar_t mb[32], line[400];
         fmt_mb(b->reclaim, mb, 32);
@@ -4370,12 +4377,32 @@ static int twin_stop(void)
     return 1;
 }
 
+/* Another computer (or another RetroArchiver on this one) is working on the
+ * chosen box: nothing is done to it from here. Asked again now, the list may
+ * be older than that. 1 if it stops, having said who has it */
+static int inuse_stop(void)
+{
+    boxown_info who; strbuf s; wchar_t w[900];
+    if (g_pick < 0 || g_pick >= g_arc.n) return 0;
+    if (boxown_check(g_arc.box[g_pick].dir, &who) != BOXOWN_BUSY) {
+        if (g_arc.box[g_pick].in_use) archive_scan();      /* freed in the meantime: the list catches up */
+        return 0;
+    }
+    sb_init(&s);
+    boxown_busy_text(&s, &who);
+    core_w(s.s ? s.s : "", w, 900, 1);
+    sb_free(&s);
+    MessageBoxW(g_wnd, w, L"RetroArchiver", MB_ICONEXCLAMATION);
+    if (!g_arc.box[g_pick].in_use) archive_scan();
+    return 1;
+}
+
 /* Riprendi: the open box's fields, then start as with Inizia */
 static void resume_pick(void)
 {
     char data[640], dir[600]; meta_box *m; strbuf err; wchar_t w[700];
     if (!pick_open() || g_running) return;
-    if (twin_stop()) return;
+    if (twin_stop() || inuse_stop()) return;
     str_copy(dir, sizeof(dir), g_arc.box[g_pick].dir);      /* go_setup and the scan move g_pick */
     u8_join(data, sizeof(data), dir, "data");
     if (!(m = meta_new())) return;
@@ -4765,7 +4792,7 @@ static void delete_pick(void)
 {
     char dir[600], root[600], data[640], *sep; wchar_t wt[300], wd[700], from[MAX_PATH + 2], w[1400];
     meta_box *m; strbuf err; SHFILEOPSTRUCTW op; int have, rc;
-    if (!pick_deletable()) return;
+    if (!pick_deletable() || inuse_stop()) return;
     str_copy(dir, sizeof(dir), g_arc.box[g_pick].dir);
     to_w(g_arc.box[g_pick].title, wt, 300);
     to_w(dir, wd, 700);
@@ -4909,7 +4936,7 @@ static int free_space_box(const char *dir, const wchar_t *title)
 static void free_pick(void)
 {
     char dir[600]; wchar_t t[300];
-    if (!pick_cleanable()) return;
+    if (!pick_cleanable() || inuse_stop()) return;
     str_copy(dir, sizeof(dir), g_arc.box[g_pick].dir);
     to_w(g_arc.box[g_pick].title, t, 300);
     if (free_space_box(dir, t)) archive_scan();
@@ -4943,12 +4970,12 @@ static void ia_pick(void)
     int why;
     wchar_t w[900];
 
-    if (!pick_uploadable()) return;
+    if (!pick_uploadable() || inuse_stop()) return;
     str_copy(dir, sizeof(dir), g_arc.box[g_pick].dir);
     if ((why = ia_box_can_upload(dir)) != IA_BOX_OK) {
         static const int txt[] = { 0, T_IAUP_BOX_NOTBOX, T_IAUP_BOX_OPEN, T_IAUP_BOX_BROKEN,
-                                   T_IAUP_BOX_EDITING, T_IAUP_BOX_OLD };
-        _snwprintf(w, 900, tr(T_IAUP_ERR_BOX), tr(txt[why > 0 && why <= IA_BOX_OLD ? why : 1]));
+                                   T_IAUP_BOX_EDITING, T_IAUP_BOX_OLD, T_IAUP_BOX_INUSE };
+        _snwprintf(w, 900, tr(T_IAUP_ERR_BOX), tr(txt[why > 0 && why <= IA_BOX_INUSE ? why : 1]));
         w[899] = 0;
         MessageBoxW(g_wnd, w, L"RetroArchiver", MB_ICONINFORMATION);
         return;
@@ -4986,7 +5013,7 @@ static void edit_pick(void)
     box_edit_result r; edit_change ch[META_MAXDISK + 16]; int rc, n;
     if (!pick_closed() || g_running || g_saving) return;
     str_copy(dir, sizeof(dir), g_arc.box[g_pick].dir);
-    if (twin_stop()) return;
+    if (twin_stop() || inuse_stop()) return;
     if (g_arc.box[g_pick].old_format) {        /* 261017: converted first, then edited */
         wchar_t t[300];
         to_w(g_arc.box[g_pick].title, t, 300);
@@ -5056,7 +5083,7 @@ static void images_pick(void)
     char dir[600]; strbuf err; wchar_t w[900], e[600], t[300];
     if (!pick_editable()) return;
     str_copy(dir, sizeof(dir), g_arc.box[g_pick].dir);
-    if (twin_stop()) return;
+    if (twin_stop() || inuse_stop()) return;
     sb_init(&err);
     if (!boxedit_editable(dir, &err)) {
         if (g_arc.box[g_pick].old_format) wcsncpy(e, tr(T_EDIT_OLD_FORMAT), 600);

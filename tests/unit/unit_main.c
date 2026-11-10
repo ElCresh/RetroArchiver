@@ -20,6 +20,7 @@ int main(void)
     test_session();
     test_archive();
     test_boxtxn();
+    test_boxown();
     test_boxedit();
     test_session_edit();
     test_boxclean();

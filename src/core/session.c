@@ -17,6 +17,7 @@
 #include "sha256.h"
 #include "archive.h"
 #include "boxedit.h"
+#include "boxown.h"
 
 #define CP(dst, src) str_copy(dst, sizeof(dst), src)
 
@@ -1427,7 +1428,7 @@ static int edit_loop(run_ctx *r, char *bye, size_t blen)
 int session_run(const session_cfg *cfg, const session_host *host)
 {
     run_ctx r; meta_box *box = cfg->box;
-    int n, cmd, quit = 0, finish = 0, bad = 0, rc = SESSION_ERROR, act, cp;
+    int n, cmd, quit = 0, finish = 0, bad = 0, rc = SESSION_ERROR, act, cp, owned = 0;
     char bye[400] = "";
 
     memset(&r, 0, sizeof(r));
@@ -1443,10 +1444,16 @@ int session_run(const session_cfg *cfg, const session_host *host)
         goto out;
     }
     u8_join(r.datadir, sizeof(r.datadir), r.bagdir, "data");
+    /* a box that another computer is reading or editing is left alone */
+    if (u8_isdir(r.bagdir)) {
+        if (boxown_take_err(r.bagdir, &r.msg)) { ev(&r, EV_ERROR, 0, "%s", r.msg.s); goto out; }
+        owned = 1;
+    }
     if (names_collide(&r)) goto out;
     cp = cfg->copy_protection ? meta_prot_parse(cfg->copy_protection) : -1;
     if (cp >= 0) box->copy_protection = cp;
     if (open_bag(&r)) goto out;
+    if (!owned && boxown_take(r.bagdir, NULL) == 0) owned = 1;     /* a new box: its folder is there now */
     /* resumed: the choice made now wins over the one the box was opened with */
     if (cp >= 0 && box->copy_protection != cp) {
         ev(&r, EV_LINE, 0, "Copy protection scan of the CDs: %s (the box had %s).", meta_prot_key(cp),
@@ -1519,6 +1526,7 @@ out:
         boxtxn_recover(r.bagdir, tech_of, &r, fin, sizeof(fin), &log);
         sb_free(&log);
     }
+    if (owned) boxown_release(r.bagdir);
     meta_delete(r.committed);
     free(r.old);
     bag_digests_free(&r.known);

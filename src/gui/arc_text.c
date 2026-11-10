@@ -81,6 +81,11 @@ void arc_outcome_w(const arc_box *b, wchar_t *out, size_t n)
     part(out, n, b->errors, T_ARCT_ERRORS_ONE, T_ARCT_ERRORS_MANY);
     if (!out[0]) put0(out, n, b->state == ARC_BROKEN ? T_ARCT_UNREADABLE : T_ARCT_NONE);
     if (b->twin) { put0(out, n, T_ARCT_SEP); put0(out, n, T_ARCT_TWIN); }
+    if (b->in_use) {
+        wchar_t who[80];
+        lang_core_text(b->owner, who, 80);       /* not a message: copied as it is */
+        put0(out, n, T_ARCT_SEP); put1(out, n, T_ARCT_INUSE, who);
+    }
 }
 
 void arc_media_w(const arc_box *b, wchar_t *out, size_t n)
