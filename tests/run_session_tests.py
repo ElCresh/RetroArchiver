@@ -217,6 +217,13 @@ rc, out = run("Collisione", 2, [], [""], ["-p", "{set}"])
 ok("collision: clear error, nothing created", rc == 2 and "the same name" in out
    and not os.path.exists(bag("Collisione")), out)
 
+# 11a. an archive folder so deep that SAMdisk could not write the reads (260 characters)
+deep = os.path.join(WORK, "deep", "d" * 120, "e" * 120)
+rc, out = run("Profondo", 1, [], [""], arch=deep)
+ok("too deep: clear error before anything is read, no box made",
+   rc == 2 and "is too deep" in out and "stop at 259" in out
+   and not os.path.exists(os.path.join(deep, "Profondo")), out)
+
 # 11b. long title: the cut at 77 bytes makes disk 10 coincide with 1
 longt = "A" * 76
 rc, out = run(longt, 10, [], [""], ["-p", "{set}{n}"])

@@ -1425,6 +1425,27 @@ static int edit_loop(run_ctx *r, char *bye, size_t blen)
     return edit_end(r);
 }
 
+/* SAMdisk and DiscImageCreator take the path of the read on their command
+ * line and stop at Windows' 260 characters: the longest path a read of this
+ * box can have - editing/data (an edit), the folder of a CD, its longest
+ * file ("NAME (Track 10).bin", "NAME_mainError.txt") - must fit. 0 if it does */
+static int paths_fit(run_ctx *r)
+{
+    const meta_box *b = r->cfg->box; char base[200]; size_t longest = 0, need; int k;
+    for (k = 0; k < MEDIA_KINDS; k++) {
+        size_t l;
+        if (!meta_count(b, k)) continue;
+        session_disk_base(b, r->cfg->names, k, meta_count(b, k), base, sizeof(base));
+        l = strlen(base);
+        l = k == MEDIA_FLOPPY ? l + 8 : 2 * l + 20;        /* "NAME_b.dsk"; "NAME/NAME (Track 10).bin" */
+        if (l > longest) longest = l;
+    }
+    need = u8_full_len(r->bagdir) + sizeof(BOXTXN_STAGE) + 1 + longest;
+    if (need <= U8_PROGRAM_MAX) return 0;
+    ev(r, EV_ERROR, 0, M_SES_PATH_LONG, r->bagdir, (int)need);
+    return -1;
+}
+
 int session_run(const session_cfg *cfg, const session_host *host)
 {
     run_ctx r; meta_box *box = cfg->box;
@@ -1450,6 +1471,7 @@ int session_run(const session_cfg *cfg, const session_host *host)
         owned = 1;
     }
     if (names_collide(&r)) goto out;
+    if (paths_fit(&r)) goto out;            /* a new box: before its folder is made */
     cp = cfg->copy_protection ? meta_prot_parse(cfg->copy_protection) : -1;
     if (cp >= 0) box->copy_protection = cp;
     if (open_bag(&r)) goto out;
@@ -1462,6 +1484,7 @@ int session_run(const session_cfg *cfg, const session_host *host)
     }
     session_settle_names(box, cfg->names);
     if (names_collide(&r)) goto out;        /* resumed with other media or other names */
+    if (paths_fit(&r)) goto out;
     if (cfg->edit) { rc = edit_loop(&r, bye, sizeof(bye)); goto out; }
 
     for (n = cfg->start > 0 ? cfg->start : 1; n <= box->media_expected; n++) {

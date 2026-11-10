@@ -185,7 +185,14 @@ static LRESULT CALLBACK iv_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         switch (LOWORD(wp)) {
         case IV_PREV: iv_go(v, v->cur - 1); break;
         case IV_NEXT: iv_go(v, v->cur + 1); break;
-        case IV_OPEN: ShellExecuteW(w, L"open", v->item[v->cur].path, NULL, NULL, SW_SHOWNORMAL); break;
+        case IV_OPEN:
+            /* the shell stops at 260 characters, and would say nothing */
+            if (wcslen(v->item[v->cur].path) >= MAX_PATH) {
+                wchar_t t[1500];
+                _snwprintf(t, 1500, tr(T_ERR_LONG_PATH), v->item[v->cur].path); t[1499] = 0;
+                MessageBoxW(w, t, L"RetroArchiver", MB_ICONEXCLAMATION);
+            } else ShellExecuteW(w, L"open", v->item[v->cur].path, NULL, NULL, SW_SHOWNORMAL);
+            break;
         case IV_CLOSE: case IDCANCEL: DestroyWindow(w); break;
         }
         return 0;

@@ -4804,6 +4804,18 @@ static int edit_confirm(const meta_box *old, const edit_change *ch, int n)
     return MessageBoxW(g_wnd, all, L"RetroArchiver", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) == IDYES;
 }
 
+/* The shell (the Recycle Bin) stops at 260 characters: what is deeper than
+ * that inside dir cannot go there. 1, having said so, if dir is such a tree */
+static int long_stop(const char *dir)
+{
+    wchar_t wd[700], w[1500];
+    if (!u8_tree_long(dir)) return 0;
+    to_w(dir, wd, 700);
+    _snwprintf(w, 1500, tr(T_ERR_LONG_PATH), wd); w[1499] = 0;
+    MessageBoxW(g_wnd, w, L"RetroArchiver", MB_ICONEXCLAMATION);
+    return 1;
+}
+
 /* Elimina: the folder goes to the Recycle Bin, never deleted for good
  * without Windows asking (a box too big for the Bin); the log keeps the
  * box's rows and gets a "deleted" one for each medium */
@@ -4813,6 +4825,7 @@ static void delete_pick(void)
     meta_box *m; strbuf err; SHFILEOPSTRUCTW op; int have, rc;
     if (!pick_deletable() || inuse_stop()) return;
     str_copy(dir, sizeof(dir), g_arc.box[g_pick].dir);
+    if (long_stop(dir)) return;
     to_w(g_arc.box[g_pick].title, wt, 300);
     to_w(dir, wd, 700);
     _snwprintf(w, 1400, tr(T_DEL_CONFIRM), wt, wd); w[1399] = 0;
@@ -4907,6 +4920,11 @@ static int free_space_box(const char *dir, const wchar_t *title)
     wchar_t *text, list[3600], kept[500], mb[32], tot[32], wd[700];
     int failed, yes;
     if (boxclean_plan(dir, &p) || !p.n) { boxclean_free(&p); return 0; }
+    {   /* what goes, goes to the Recycle Bin */
+        char aside[700];
+        u8_join(aside, sizeof(aside), dir, SESSION_ASIDE_DIR);
+        if (long_stop(aside)) { boxclean_free(&p); return 0; }
+    }
     if (!(text = (wchar_t *)malloc(5200 * sizeof(wchar_t)))) { boxclean_free(&p); return 0; }
     free_list(&p, list, 3600);
     kept[0] = 0;

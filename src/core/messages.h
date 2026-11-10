@@ -69,6 +69,9 @@
 #define M_TXN_EXTRA "data/ in %s has files the new manifest does not list"
 #define M_TXN_RENAME "cannot rename %s (error %d): close the folder if it is open in Explorer or in another program and try again"
 
+/* session.c: SAMdisk and DiscImageCreator cannot write to a path over 260 characters */
+#define M_SES_PATH_LONG "the folder %s is too deep: with the names of the reads the paths would be %d characters long, and the programs that read the discs stop at 259. Choose a shorter title, edition or archive folder"
+
 /* boxown.c: another computer (or another RetroArchiver on this one) is working on the box */
 #define M_BOX_IN_USE "the box is in use on computer %s (since %s): finish or close the work there, then try again. If that computer stopped halfway, the box frees itself %d minutes after its last sign of life"
 

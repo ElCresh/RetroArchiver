@@ -1,6 +1,12 @@
 /* fsu8 - files and folders with UTF-8 names.
  * On Windows it converts to UTF-16 and uses the "W" APIs: a title with an
- * accented letter must be able to become a folder name. */
+ * accented letter must be able to become a folder name.
+ * Paths longer than Windows' 260 characters work too: a path that long is
+ * made absolute and passed with the \\?\ prefix (\\?\UNC\ for a
+ * \\server\share), which every function here does by itself. What does
+ * not go through here cannot follow: the shell (the Recycle Bin, "open
+ * with"), GDI+, and the command lines of SAMdisk and DiscImageCreator.
+ * u8_full_len and U8_PROGRAM_MAX let their callers say so beforehand. */
 #ifndef FSU8_H
 #define FSU8_H
 #include <stdio.h>
@@ -46,6 +52,14 @@ long long u8_treesize(const char *path);
  * characters missing there become '?'. Windows only: elsewhere a copy
  * of s. The caller frees it with free(); NULL on failure */
 char *u8_to_cp(const char *s, unsigned cp);
+/* the longest path the programs that do not go through here can open
+ * (Windows' MAX_PATH, less its final zero) */
+#define U8_PROGRAM_MAX 259
+/* how long the path is once made absolute, in the units Windows counts
+ * (UTF-16); elsewhere its bytes, with the current folder if it is relative */
+size_t u8_full_len(const char *path);
+/* 1 if path, or anything under it, is longer than U8_PROGRAM_MAX */
+int   u8_tree_long(const char *path);
 /* out = a + separator + b; an empty a gives just b */
 void  u8_join(char *out, size_t n, const char *a, const char *b);
 
