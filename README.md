@@ -133,7 +133,10 @@ and the jewel case inside it are two different kinds (`box-...`,
 copied as they are into `data\images\`, named after what they show, with
 their hash in the manifest and their description in `metadata.json`.
 RetroArchiver does not scan, crop or convert. Removing an image moves it
-to `set-aside\`. The archive view shows the thumbnails and a viewer; they
+to `set-aside\`. The archive view has an Images... button among the
+selected box's actions, shows the thumbnails and opens a viewer (the
+thumbnail cache in `%APPDATA%\RetroArchiver\thumbs` is pruned at startup:
+180 days, 200 MB); they
 are decoded with the GDI+ that Windows has, loaded at run time. A box with
 images uses schema `retroarchiver-4`, which versions up to 261104 refuse
 to open instead of dropping the images' description. The images go to
@@ -158,6 +161,16 @@ computer and does nothing to it: it does not resume, edit or delete it,
 and it does not finish or undo the change under way there. If the PC at
 work crashes, the box frees itself ten minutes after its last sign of
 life, measured on the file server's clock.
+
+On a network drive opened from Windows XP (which speaks only SMB1) a
+folder is renamed without the replace flag and the rename is tried again
+for some seconds when the server answers "access denied" or "in use".
+Between two readings of the archive the window keeps what it read in
+memory and reads again only the boxes whose folders changed; Archive >
+Refresh (F5) reads everything. Paths longer than Windows' 260 characters
+are read and written; what cannot follow says so: a read does not start
+if SAMdisk or DiscImageCreator could not write there, and Delete and
+Free space stop if the Recycle Bin could not take the folder.
 
 ### Freeing space
 
@@ -185,10 +198,24 @@ user (DPAPI), never in clear.
 - The whole BagIt package goes up as it is, each file with its MD5 so a
   file damaged on the way is refused; an interrupted upload resumes
   where it stopped.
-- When Archive.org has archived the files, RetroArchiver checks size,
-  MD5 and SHA-1 of every file against the package. The result is kept
-  in `uploads\archive.org.json` beside the package, outside its
+- When the item has the files, RetroArchiver checks size, MD5 and SHA-1
+  of every file against the package. It does not wait for Archive.org's
+  queue to empty (the derive task can stay there for hours): the item is
+  verified as soon as it has the files and the fields, and if it does
+  not have them within a minute the box stays *to verify*. The result is
+  kept in `uploads\archive.org.json` beside the package, outside its
   manifests, and shown in the archive view.
+- **Verify**, on a box already uploaded, reads the item again and
+  compares it with the last upload. It sends nothing and writes no
+  field; the outcome is verified, failed, or still to verify while
+  Archive.org is archiving. If the item is no longer there (removed, or
+  in a test collection, which forgets its items after 30 days) it says
+  so, and the next upload sends the box again from the start.
+- Each file goes up in one request: Archive.org's documentation states
+  no size limit, and describes multipart uploads only as "supported".
+  Before an upload with a file of 2 GB or more starts, the window says
+  which file it is and that a lost connection sends that file again
+  from its first byte.
 - After an edit, the box is marked *to update*: the update sends only
   the new and changed files (the old versions stay in the item's
   history), removes from the item the files the box no longer has, and

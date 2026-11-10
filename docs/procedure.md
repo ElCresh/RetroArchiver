@@ -164,6 +164,29 @@ still find them.
   refreshes by itself when you come back to the window from another
   program.
 
+## A big archive, a network drive, long paths
+
+- **The scan.** The window keeps in memory what it read of each box, and
+  the next reading (when you come back to the window, after a save) reads
+  again only the boxes whose folders list something different: the box's
+  own folder, `data/`, `uploads/`, `editing/` and `set-aside/`, each
+  entry with its size and time. Nothing is written to disk for this, and
+  **Archive > Refresh** (F5) reads every box again.
+- **Renaming on a network drive.** Windows XP speaks only SMB1: a box's
+  folder is renamed without the "replace" flag, and when the server
+  answers "access denied" or "in use" the rename is tried again every
+  half second for about twelve seconds. A rename that still fails
+  reports Windows' error code.
+- **Long paths.** Paths over Windows' 260 characters are read and
+  written. The programs RetroArchiver does not control cannot follow,
+  and it says so instead of failing halfway: a read does not start (and
+  a new box is not created) if the paths of the reads would pass 259
+  characters, because SAMdisk and DiscImageCreator could not write
+  there; Delete and Free space stop if something in the folder is too
+  deep for the Recycle Bin; **Open with Windows** in the image viewer
+  says the path is too long. An image whose path is too long shows its
+  placeholder instead of a thumbnail.
+
 ## One archive, two computers
 
 The archive can sit on a network share opened by more than one PC. While
@@ -195,8 +218,8 @@ inserts (manual, cards, illustrations). Scan and crop them with your own
 tools; RetroArchiver takes the files as they are and never converts them.
 JPEG, PNG, TIFF, BMP and GIF are accepted, and PDF as an insert.
 
-**Archive > Images...** on a closed box, or the **Images...** link under
-its details:
+**Archive > Images...** on a closed box, or the **Images...** button among
+the actions of the selected box (under Edit):
 
 - **Add...** takes one or more files from any folder, a network path
   included. What each one shows is proposed from its name (`front`,
@@ -211,8 +234,11 @@ its details:
 
 Nothing is deleted: an image removed goes to `set-aside/` as
 `NAME.removed`, and removing a medium with Edit sets its images aside with
-it. The thumbnails in the detail pane open a window that shows the images
-one by one (arrow keys; **Open with Windows** for the real zoom).
+it. The strip of thumbnails in the detail pane opens a window that shows
+the images one by one (arrow keys; **Open with Windows** for the real
+zoom). The thumbnails are cached in `%APPDATA%\RetroArchiver\thumbs`,
+never in the archive; at startup those not shown for 180 days go, and
+the least recently shown ones beyond 200 MB.
 
 A box with images is written as schema `retroarchiver-4`; versions up to
 261104 refuse to open it ("update the program") rather than lose the
@@ -257,6 +283,32 @@ well.
 From the console: `dskrun --free-space -o DIR` (all the closed boxes) or
 `dskrun --free-space -t TITLE`. It lists, asks Y/N and deletes for good:
 the console has no Recycle Bin.
+
+## Uploading to Archive.org
+
+**Archive.org...** on a closed box opens the upload window (the IA-S3
+keys go in Tools > Settings > Archive.org first).
+
+- **Upload** sends the package, file by file with its MD5, and resumes
+  where it stopped if interrupted. Each file goes up in one request:
+  with a file of 2 GB or more the window first says which one, and that
+  a lost connection sends that file again from its first byte.
+- After the upload the item is read back and compared (size, MD5, SHA-1,
+  fields). RetroArchiver no longer waits up to ten minutes for
+  Archive.org's tasks: with tasks still queued it looks at the item at
+  once, and verifies it if the files and fields are there; otherwise it
+  tries again every 10 seconds for one minute, and then the box stays
+  *to verify*.
+- **Verify** on a box already uploaded reads the item and compares it
+  with what the last upload sent. Nothing is sent, no field is written,
+  no "I understand" is asked. Outcomes: *verified*; *failed* (a file or
+  a field differs: the window says which); *still to verify* (Archive.org
+  has tasks and the item is not complete: press Verify again later). If
+  the item is no longer on Archive.org the window says so and nothing
+  changes here: Upload sends the box again from the start. Verify is not
+  available while an upload is half done.
+- A box in use on another computer is not uploaded; a box being uploaded
+  is in use for the other computer.
 
 ## SAMdisk traps already met
 
