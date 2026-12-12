@@ -16,6 +16,7 @@ extern int unit_fail, unit_n;
            a_ ? a_ : "(null)", b_ ? b_ : "(null)"); } } while (0)
 
 void test_strbuf(void);
+void test_crt64(void);
 void test_fsu8(void);
 void test_compare(void);
 void test_sha256(void);

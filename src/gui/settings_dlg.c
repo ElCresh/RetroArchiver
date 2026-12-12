@@ -12,6 +12,7 @@
 #include "gui/resource.h"
 #include "gui/lang.h"
 #include "gui/winutil.h"
+#include "gui/link.h"
 #include "core/iakeys.h"
 #include "core/media.h"
 #include "core/meta.h"
@@ -388,12 +389,10 @@ static void ia_forget(HWND page, sdlg *d)
 static void ia_page_values(HWND page, sdlg *d)
 {
     ia_keys k;
-    wchar_t w[400], v[IA_KEY_MAX];
+    wchar_t v[IA_KEY_MAX];
     SendDlgItemMessageW(page, IDC_IA_ACCESS, EM_LIMITTEXT, IA_KEY_MAX - 1, 0);
     SendDlgItemMessageW(page, IDC_IA_SECRET, EM_LIMITTEXT, IA_KEY_MAX - 1, 0);
-    _snwprintf(w, 400, L"<a href=\"%ls\">%ls</a>", IA_KEYS_URL, tr(T_IA_KEYSLINK));
-    w[399] = 0;
-    SetDlgItemTextW(page, IDC_IA_LINK, w);
+    link_set(page, IDC_IA_LINK, tr(T_IA_KEYSLINK), IA_KEYS_URL);
     d->keys_state = d->set ? set_ia_keys_get(d->set, &k) : SET_SECRET_NONE;
     if (d->keys_state == SET_SECRET_OK) {
         to_w(k.access, v, IA_KEY_MAX);
@@ -411,16 +410,13 @@ static void ia_page_values(HWND page, sdlg *d)
 
 static void page_texts(HWND page, int pg)
 {
-    wchar_t link[300];
     int i;
     for (i = 0; texts[i].page >= 0; i++)
         if (texts[i].page == pg) SetDlgItemTextW(page, texts[i].id, tr(texts[i].text));
     if (pg == PAGE_FLOPPY) SetDlgItemTextW(page, IDC_SAMDISK_L, L"SAMdisk");
     if (pg == PAGE_OPTICAL) {
         SetDlgItemTextW(page, IDC_DIC_L, L"DiscImageCreator");
-        _snwprintf(link, 300, L"<a href=\"%ls\">%ls</a>", OFFSET_URL, tr(T_SET_OFFSET_LINK));
-        link[299] = 0;
-        SetDlgItemTextW(page, IDC_OFFSET_LINK, link);
+        link_set(page, IDC_OFFSET_LINK, tr(T_SET_OFFSET_LINK), OFFSET_URL);
     }
 }
 
@@ -459,13 +455,6 @@ static void page_values(HWND page, int pg, sdlg *d)
     if (pg == PAGE_IA) ia_page_values(page, d);
 }
 
-static void link_open(const NMHDR *h)
-{
-    const NMLINK *l = (const NMLINK *)h;
-    if ((h->code == NM_CLICK || h->code == NM_RETURN) && l->item.szUrl[0])
-        ShellExecuteW(h->hwndFrom, L"open", l->item.szUrl, NULL, NULL, SW_SHOWNORMAL);
-}
-
 static int page_command(HWND page, sdlg *d, WPARAM wp)
 {
     switch (LOWORD(wp)) {
@@ -502,11 +491,6 @@ static INT_PTR CALLBACK page_proc(HWND page, UINT m, WPARAM wp, LPARAM lp)
     case WM_APP_IA_TEST:
         if (d) ia_test_done(page, d, (ia_test *)lp); else free((void *)lp);
         return TRUE;
-    case WM_NOTIFY: {
-        UINT_PTR id = ((NMHDR *)lp)->idFrom;
-        if (id == IDC_OFFSET_LINK || id == IDC_IA_LINK) link_open((NMHDR *)lp);
-        return TRUE;
-    }
     }
     return FALSE;
 }

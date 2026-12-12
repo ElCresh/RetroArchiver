@@ -9,6 +9,7 @@
 #include "gui/resource.h"
 #include "gui/lang.h"
 #include "gui/winutil.h"
+#include "gui/link.h"
 #include "core/media.h"
 #include "core/version.h"
 #include <commctrl.h>
@@ -304,8 +305,7 @@ static void dlg_texts(HWND dlg, ab_state *st)
     SetDlgItemTextW(dlg, IDC_AB_NAME, w);
     if ((st->bold = bold_font(dlg)) != NULL) SendDlgItemMessageW(dlg, IDC_AB_NAME, WM_SETFONT, (WPARAM)st->bold, FALSE);
     for (i = 0; t[i].id; i++) SetDlgItemTextW(dlg, t[i].id, tr(t[i].text));
-    _snwprintf(w, 300, L"<a href=\"%ls\">%ls</a>", RA_REPO_URL, RA_REPO_URL); w[299] = 0;
-    SetDlgItemTextW(dlg, IDC_AB_LINK, w);
+    link_set(dlg, IDC_AB_LINK, RA_REPO_URL, RA_REPO_URL);
     license_text(dlg);
     EnableWindow(GetDlgItem(dlg, IDC_AB_OPENLIC), 0);
     EnableWindow(GetDlgItem(dlg, IDC_AB_COPY), 0);
@@ -415,10 +415,6 @@ static void copy_info(HWND dlg, const ab_state *st)
 
 static int on_notify(HWND dlg, const NMHDR *h)
 {
-    if (h->idFrom == IDC_AB_LINK && (h->code == NM_CLICK || h->code == NM_RETURN)) {
-        ShellExecuteW(dlg, L"open", RA_REPO_URL, NULL, NULL, SW_SHOWNORMAL);
-        return 1;
-    }
     if (h->idFrom == IDC_AB_LIST && h->code == LVN_ITEMCHANGED) {
         wchar_t p[MAX_PATH];
         row_license(dlg, p);

@@ -6,6 +6,7 @@ int main(void)
 {
     printf("\ncore\n");
     test_strbuf();
+    test_crt64();
     test_fsu8();
     test_compare();
     test_sha256();

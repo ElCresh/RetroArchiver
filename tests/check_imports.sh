@@ -26,6 +26,14 @@ for exe in "$@"; do
         echo "  $exe: no imported functions read (objdump missing or format changed?)"
         exit 2
     fi
+    # Windows 2000 (ThinkPad 380Z): no full export list yet, only the
+    # functions already seen missing there ("entry point not found")
+    w2k=$(grep -E '^msvcrt\.dll _strto(u)?i64$' "$tmp")
+    if [ -n "$w2k" ]; then
+        echo "  $exe uses functions that Windows 2000 lacks (link src/core/crt64.c):"
+        echo "$w2k" | sed 's/^/    /'
+        fail=1
+    fi
     missing=$(comm -23 "$tmp" "$LIST")
     if [ -n "$missing" ]; then
         echo "  $exe uses functions that XP SP3 lacks:"

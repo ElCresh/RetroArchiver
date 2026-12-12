@@ -36,6 +36,7 @@
 #include "gui/settings.h"
 #include "gui/lang.h"
 #include "gui/winutil.h"
+#include "gui/link.h"
 #include "gui/dialogs.h"
 #include "gui/resource.h"
 #include "gui/arc_text.h"
@@ -6519,8 +6520,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show_cmd)
 
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_STANDARD_CLASSES | ICC_PROGRESS_CLASS | ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES |
-                ICC_TAB_CLASSES | ICC_LINK_CLASS;
+                ICC_TAB_CLASSES;
     InitCommonControlsEx(&icc);
+    link_register(inst);
     CoInitialize(NULL);
     g_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
     InitializeCriticalSection(&g_qlock);

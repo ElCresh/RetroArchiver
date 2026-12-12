@@ -68,8 +68,8 @@ dskrun.exe: src/dskrun.c $(CORE) $(CORE_H)
 	$(WINCC) $(WINFLAGS) -o $@ src/dskrun.c $(CORE)
 
 # the window: Windows only
-GUI_C   = src/gui/settings.c src/gui/settings_dlg.c src/gui/about.c src/gui/winutil.c src/gui/box_edit_dlg.c src/gui/ia_dlg.c src/gui/images_dlg.c src/gui/imgdec.c src/gui/img_view.c
-GUI     = $(GUI_C) src/gui/settings.h src/gui/dialogs.h src/gui/winutil.h src/gui/resource.h src/gui/imgdec.h $(LANG_C) $(LANG_H)
+GUI_C   = src/gui/settings.c src/gui/settings_dlg.c src/gui/about.c src/gui/winutil.c src/gui/link.c src/gui/box_edit_dlg.c src/gui/ia_dlg.c src/gui/images_dlg.c src/gui/imgdec.c src/gui/img_view.c
+GUI     = $(GUI_C) src/gui/settings.h src/gui/dialogs.h src/gui/winutil.h src/gui/link.h src/gui/resource.h src/gui/imgdec.h $(LANG_C) $(LANG_H)
 # the network too (Test the keys of the Archive.org tab); crypt32.dll, for
 # the DPAPI of the keys, is not linked: settings.c loads it with
 # LoadLibrary, so it stays out of the imports check_imports.sh reads
@@ -129,13 +129,13 @@ build/unit.exe: $(UNIT) $(CORE) $(CORE_H) $(NET_C) $(LANG_C) $(LANG_H) tests/uni
 build/fake_https: tests/fake_https.c build/host/libbearssl.a | build
 	$(CC) $(CFLAGS) $(BR_INC) -o $@ $< build/host/libbearssl.a -pthread
 
-build/fake_https.exe: tests/fake_https.c build/libbearssl.a | build
-	$(WINCC) $(WINFLAGS) $(BR_INC) -o $@ $< build/libbearssl.a $(NETLIBS)
+build/fake_https.exe: tests/fake_https.c src/core/crt64.c build/libbearssl.a | build
+	$(WINCC) $(WINFLAGS) $(BR_INC) -o $@ $< src/core/crt64.c build/libbearssl.a $(NETLIBS)
 
 # the network tests alone: on the XP VM they need only fake_https.exe and
 # tests/tls, not the fixtures of the whole unit.exe. iaupload.c stays out:
 # it sits on the whole core, and its tests (a bag to upload) are in unit.exe
-NET_DEPS = src/core/strbuf.c src/core/fsu8.c src/core/sha256.c src/core/json.c
+NET_DEPS = src/core/strbuf.c src/core/fsu8.c src/core/sha256.c src/core/json.c src/core/crt64.c
 NET_ONLY = $(filter-out src/core/iaupload.c,$(NET_C))
 
 build/https_test.exe: tests/xp/test_https_main.c tests/unit/test_https.c $(NET_ONLY) $(NET_DEPS) build/libbearssl.a | build
