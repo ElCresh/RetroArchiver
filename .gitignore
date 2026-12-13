@@ -12,3 +12,4 @@ tests/__pycache__/
 tests/xp/dll/
 dist/
 installer/third-party/
+tests/w2k/dll/

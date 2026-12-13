@@ -1,11 +1,13 @@
 #!/bin/sh
 # Check that the .exe files import only functions present in Windows XP
-# SP3. A function missing on XP would make startup fail on the real PC
-# with "entry point not found": better to find out here.
+# SP3 and in Windows 2000 SP4. A function missing there would make startup
+# fail on the real PC with "entry point not found": better to find out here.
 export LC_ALL=C
 OBJDUMP=${OBJDUMP:-i686-w64-mingw32-objdump}
 LIST=tests/xp/xp-sp3-exports.txt
+LIST2K=tests/w2k/w2k-sp4-exports.txt
 [ -f "$LIST" ] || { echo "  $LIST is missing: see tests/xp/make_exports.sh"; exit 2; }
+[ -f "$LIST2K" ] || { echo "  $LIST2K is missing: see tests/w2k/make_exports.sh"; exit 2; }
 [ $# -gt 0 ] || { echo "  usage: check_imports.sh EXE..."; exit 2; }
 fail=0
 tmp=$(mktemp)
@@ -26,21 +28,23 @@ for exe in "$@"; do
         echo "  $exe: no imported functions read (objdump missing or format changed?)"
         exit 2
     fi
-    # Windows 2000 (ThinkPad 380Z): no full export list yet, only the
-    # functions already seen missing there ("entry point not found")
-    w2k=$(grep -E '^msvcrt\.dll _strto(u)?i64$' "$tmp")
-    if [ -n "$w2k" ]; then
-        echo "  $exe uses functions that Windows 2000 lacks (link src/core/crt64.c):"
-        echo "$w2k" | sed 's/^/    /'
-        fail=1
-    fi
+    ok=1
     missing=$(comm -23 "$tmp" "$LIST")
     if [ -n "$missing" ]; then
         echo "  $exe uses functions that XP SP3 lacks:"
         echo "$missing" | sed 's/^/    /'
-        fail=1
+        ok=0
+    fi
+    missing=$(comm -23 "$tmp" "$LIST2K")
+    if [ -n "$missing" ]; then
+        echo "  $exe uses functions that Windows 2000 SP4 lacks:"
+        echo "$missing" | sed 's/^/    /'
+        ok=0
+    fi
+    if [ $ok = 1 ]; then
+        echo "  $exe: $(wc -l < "$tmp") imported functions, all present in XP SP3 and Windows 2000 SP4"
     else
-        echo "  $exe: $(wc -l < "$tmp") imported functions, all present in XP SP3"
+        fail=1
     fi
 done
 exit $fail
