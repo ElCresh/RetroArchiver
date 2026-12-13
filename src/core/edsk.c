@@ -142,6 +142,65 @@ int edsk_track_of(const edsk *d, long o)
     return -1;
 }
 
+static unsigned long fnv_more(unsigned long h, const unsigned char *p, long n)
+{
+    long i;
+    for (i = 0; i < n; i++) { h ^= p[i]; h *= 16777619UL; h &= 0xFFFFFFFFUL; }
+    return h;
+}
+
+#define SIG_MAXCOPY 256
+
+unsigned long edsk_track_sig(const edsk *d, int t)
+{
+    const unsigned char *tib, *key[SIG_MAXCOPY], *dat[SIG_MAXCOPY];
+    long len[SIG_MAXCOPY], pos, lim, sz, nominal, k, chunk;
+    unsigned char lenb[4];
+    unsigned long h = 2166136261UL;
+    int i, j, ns, seen = 0, dup;
+
+    if (t < 0 || t >= d->ntrk || d->siz[t] < 256 || d->off[t] + d->siz[t] > d->len)
+        return 0;
+    tib = d->buf + d->off[t];
+    /* track, side, rate, mode; then gap3 and filler. Not the sector size
+     * at 0x14: each entry has its own, and on the track with a sector
+     * listed twice SAMdisk 3.8.12 wrote 0 there instead of 2 (ThinkPad
+     * 380Z, 2026-12-13). Not the count at 0x15 either */
+    h = fnv_more(h, tib + 0x10, 4);
+    h = fnv_more(h, tib + 0x16, 2);
+    ns  = tib[0x15];
+    pos = d->off[t] + 256;
+    lim = d->off[t] + d->siz[t];
+    for (i = 0; i < ns && 0x18 + i * 8 + 8 <= 256; i++) {
+        const unsigned char *si = tib + 0x18 + i * 8;
+        nominal = 128L << (si[3] > 7 ? 7 : si[3]);
+        sz = (long)si[6] | ((long)si[7] << 8);
+        if (sz == 0) sz = nominal;
+        if (pos + sz > lim) sz = lim > pos ? lim - pos : 0;
+        /* several copies in one entry: each nominal-size piece is a copy */
+        chunk = (sz > nominal && sz % nominal == 0) ? nominal : sz;
+        for (k = 0; k == 0 || k < sz; k += chunk ? chunk : 1) {
+            long n = sz - k < chunk ? sz - k : chunk;
+            dup = 0;
+            for (j = 0; j < seen && !dup; j++)
+                dup = !memcmp(key[j], si, 6) && len[j] == n &&
+                      !memcmp(dat[j], d->buf + pos + k, n);
+            if (dup) continue;
+            if (seen < SIG_MAXCOPY) {
+                key[seen] = si; dat[seen] = d->buf + pos + k; len[seen] = n; seen++;
+            }
+            lenb[0] = n & 0xFF; lenb[1] = (n >> 8) & 0xFF;
+            lenb[2] = (n >> 16) & 0xFF; lenb[3] = (n >> 24) & 0xFF;
+            h = fnv_more(h, si, 6);
+            h = fnv_more(h, lenb, 4);
+            h = fnv_more(h, d->buf + pos + k, n);
+            if (!chunk) break;
+        }
+        pos += sz;
+    }
+    return h ? h : 1;
+}
+
 const unsigned char *edsk_sector(const edsk *d, int c, int h, int r, int *len)
 {
     int t = c * d->heads + h, i, ns, n;

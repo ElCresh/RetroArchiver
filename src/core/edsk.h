@@ -31,6 +31,12 @@ int  edsk_track_of(const edsk *d, long off);
 int  edsk_snap(int ncyl);
 /* 32-bit FNV-1a: only used to tell whether two tracks are equal */
 unsigned long edsk_fnv(const unsigned char *p, long n);
+/* what a track holds, as a 32-bit FNV-1a: its TIB fields and, per sector
+ * ID, each distinct copy of its data. An entry or a copy that repeats one
+ * already seen with the same ID, status and data adds nothing, so a sector
+ * SAMdisk listed twice with the same data (seen on a ThinkPad 380Z) gives
+ * the signature of the track that lists it once. 0 for an empty track */
+unsigned long edsk_track_sig(const edsk *d, int t);
 void fmt_thousands(long v, char *out);   /* 1515776 -> "1.515.776" */
 /* data of sector r of track (c, h): the first copy if SAMdisk saved
  * more than one. NULL if missing; *len = bytes of the sector */

@@ -17,27 +17,32 @@ SIG = b"EXTENDED CPC DSK File\r\nDisk-Info\r\n"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 
 
-def tib(cyl, head, nsec=18, size=2, bad=False, copies=None):
+def tib(cyl, head, nsec=18, size=2, bad=False, copies=None, ids=None):
     """Track Information Block: 256 bytes in front of each track's data.
     bad     all sectors with a CRC error in the data (ST1/ST2 = 0x20)
     copies  {sector: n} sectors saved as n copies one after the other:
             the length at +6 is n times the nominal one and the sector
-            has the CRC error, as SAMdisk writes them"""
+            has the CRC error, as SAMdisk writes them
+    ids     the sector numbers in the order of the entries, when one
+            appears twice (default 1..nsec)"""
     copies = copies or {}
+    ids = ids or list(range(1, nsec + 1))
     t = bytearray(256)
     t[0:12] = b"Track-Info\r\n"
     t[0x10] = cyl
     t[0x11] = head
     t[0x12] = 1             # data rate: SAMdisk writes 1 (250K, DD)
-    t[0x14] = size
-    t[0x15] = nsec
+    # with a sector listed twice SAMdisk 3.8.12 writes 0 as the track's
+    # sector size (each entry keeps its own)
+    t[0x14] = size if len(set(ids)) == len(ids) else 0
+    t[0x15] = len(ids)
     t[0x16] = 0x4E          # gap3
     t[0x17] = 0xE5          # filler byte
-    for i in range(nsec):
-        n = copies.get(i + 1, 1)
+    for i, r in enumerate(ids):
+        n = copies.get(r, 1)
         st = 0x20 if bad or n > 1 else 0
         o = 0x18 + i * 8
-        t[o:o + 6] = bytes([cyl, head, i + 1, size, st, st])
+        t[o:o + 6] = bytes([cyl, head, r, size, st, st])
         struct.pack_into("<H", t, o + 6, (128 << size) * n)
     return bytes(t)
 
@@ -83,6 +88,17 @@ def add_copies(data, copies, nsec, rnd):
     return out
 
 
+def dup_entry(data, r, nsec, same):
+    """Sector r listed twice, as SAMdisk 3.8.12 wrote it on a ThinkPad 380Z
+    (2026-12-13, cyl 61 side 0): a second entry with the same ID right
+    after the first, its data equal to the first copy (same) or not."""
+    ids = list(range(1, r + 1)) + [r] + list(range(r + 1, nsec + 1))
+    copy = bytes(data[(r - 1) * 512:r * 512])
+    if not same:
+        copy = bytes(b ^ 0x5A for b in copy)
+    return ids, bytes(data[:r * 512]) + copy + bytes(data[r * 512:])
+
+
 def header(tracks, cyls, heads):
     """EDSK header: the table at 0x34 declares the size of each track in
     256-byte blocks, Track-Info included; 0 means an unformatted track,
@@ -98,10 +114,12 @@ def header(tracks, cyls, heads):
 
 
 def build(cyls, heads=2, nsec=18, fmt_upto=None, seed=1,
-          corrupt=None, grow=None, weak=None):
+          corrupt=None, grow=None, weak=None, dupid=None, offsets=False):
     """fmt_upto  formatted cylinders; beyond, noise (see noise_track)
        corrupt   (cyl, head) with stably altered data
        grow      ((cyl, head), n) n extra copies of the last sectors
+       dupid     ((cyl, head), r, same) sector r listed twice (dup_entry)
+       offsets   append an Offset-Info block, different for each seed
        weak      [(cyl, head), ...] tracks that change on every read"""
     rnd = random.Random(seed)
     fmt_upto = cyls if fmt_upto is None else fmt_upto
@@ -124,8 +142,17 @@ def build(cyls, heads=2, nsec=18, fmt_upto=None, seed=1,
             if grow and grow[0] == (c, h):
                 copies = spread_copies(grow[1], nsec)
                 data = add_copies(data, copies, nsec, rnd)
-            tracks.append(tib(c, h, nsec, copies=copies) + bytes(data))
-    return header(tracks, cyls, heads) + b"".join(tracks)
+            ids = None
+            if dupid and dupid[0] == (c, h):
+                ids, data = dup_entry(data, dupid[1], nsec, dupid[2])
+            tracks.append(tib(c, h, nsec, copies=copies, ids=ids) + bytes(data))
+    tail = b""
+    if offsets:
+        # SAMdisk's Offset-Info block after the last track: the position
+        # of each sector on the track, a little different on every read
+        tail = b"Offset-Info\r\n" + bytes(rnd.randrange(256)
+                                          for _ in range(2 * 18 * len(tracks)))
+    return header(tracks, cyls, heads) + b"".join(tracks) + tail
 
 
 def build_from_image(img, cyls, heads, nsec, extra=0):
@@ -274,6 +301,14 @@ SCENARI = {
     "grow_1":     dict(cyls=80, seed=1),
     "grow_2":     dict(cyls=80, seed=2, grow=((4, 0), 2)),
     "grow_3":     dict(cyls=80, seed=3, grow=((4, 0), 4)),
+    # a sector listed twice with the same data in one read (seen on the
+    # ThinkPad 380Z): the reads agree, even if the files differ in size
+    "dupid_a":    dict(cyls=80, seed=1, dupid=((61, 0), 7, True), offsets=True),
+    "dupid_b":    dict(cyls=80, seed=2, offsets=True),
+    "dupid_x":    dict(cyls=83, fmt_upto=80, seed=4, dupid=((61, 0), 7, True)),
+    "dupid_y":    dict(cyls=83, fmt_upto=80, seed=5),
+    # the same, but the second copy differs: that is a real difference
+    "dupbad_a":   dict(cyls=80, seed=1, dupid=((61, 0), 7, False)),
 }
 
 

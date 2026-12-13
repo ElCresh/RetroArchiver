@@ -61,6 +61,18 @@ check "track with a majority"        "2 agree"                $FIX/weak_1.dsk $F
 check "growing track"                "SIZE DIFFERS"          $FIX/grow_1.dsk $FIX/grow_2.dsk $FIX/grow_3.dsk
 
 echo
+echo "sector listed twice"
+check "same data, two reads"         "reads are IDENTICAL"          $FIX/dupid_a.dsk $FIX/dupid_b.dsk
+check "same data, the other way"     "reads are IDENTICAL"          $FIX/dupid_b.dsk $FIX/dupid_a.dsk
+check "it says which track"          "cyl 61 side 0: sector listed twice" $FIX/dupid_a.dsk $FIX/dupid_b.dsk
+check "same data, extra noise"       "cylinders 0-79 are IDENTICAL" $FIX/dupid_x.dsk $FIX/dupid_y.dsk
+absent "no marginal verdict"         "differences in the disk DATA" $FIX/dupid_x.dsk $FIX/dupid_y.dsk
+check "different second copy"        "differences in the disk DATA" $FIX/dupbad_a.dsk $FIX/dupid_b.dsk
+check "only that track differs"      "cyl 61 side 0 ...."           $FIX/dupbad_a.dsk $FIX/dupid_b.dsk
+absent "later tracks not shifted"    "cyl 62 side 0"                $FIX/dupbad_a.dsk $FIX/dupid_b.dsk
+check "three reads, one listed twice" "data area is IDENTICAL"      $FIX/dupid_a.dsk $FIX/dupid_b.dsk $FIX/dupid_b.dsk
+
+echo
 echo "regressions"
 absent "no false positive on the size" "SIZE DIFFERS" \
        $FIX/weak_1.dsk $FIX/weak_2.dsk $FIX/weak_3.dsk

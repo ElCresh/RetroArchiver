@@ -83,7 +83,8 @@ static int multi(const char *const *files, int nf, int forced, compare_result *r
         for (t = 0; t < ntrk; t++) {
             if (t >= d[i].ntrk || d[i].siz[t] <= 0 ||
                 d[i].off[t] + d[i].siz[t] > d[i].len) { h[i][t] = 0; continue; }
-            h[i][t] = edsk_fnv(d[i].buf + d[i].off[t], d[i].siz[t]);
+            h[i][t] = d[i].ok ? edsk_track_sig(&d[i], t)
+                              : edsk_fnv(d[i].buf + d[i].off[t], d[i].siz[t]);
         }
 
     for (t = 0; t < ntrk; t++) {
@@ -149,6 +150,66 @@ out:
     return rc;
 }
 
+/* Differing bytes of two reads that both have the header, track by track,
+ * each read at its own offsets: a track that grows in one read does not
+ * shift the ones after it. A track whose size differs but whose signature
+ * is the same (a sector listed twice with the same data) has no differing
+ * bytes, and neither has its entry in the header's size table; such tracks
+ * are marked in same[]. Tracks past the shorter read are not compared,
+ * as before. */
+static void count_tracks(const edsk *a, const edsk *b, long *cnt, char *same,
+                         long *ndiff, long *nhdr, long *firstdiff)
+{
+    int t, nt = a->ntrk < b->ntrk ? a->ntrk : b->ntrk;
+    long i, n, lim;
+
+    for (t = 0; t < nt; t++)
+        same[t] = a->siz[t] != b->siz[t] &&
+                  edsk_track_sig(a, t) == edsk_track_sig(b, t);
+    for (i = 0; i < 256; i++) {
+        if (i >= 0x34 && i - 0x34 < nt && same[i - 0x34]) continue;
+        if (a->buf[i] == b->buf[i]) continue;
+        (*ndiff)++; (*nhdr)++;
+        if (*firstdiff < 0 || i < *firstdiff) *firstdiff = i;
+    }
+    for (t = 0; t < nt; t++) {
+        if (same[t]) continue;
+        n = a->siz[t] < b->siz[t] ? a->siz[t] : b->siz[t];
+        lim = a->len - a->off[t];
+        if (b->len - b->off[t] < lim) lim = b->len - b->off[t];
+        if (n > lim) n = lim;
+        for (i = 0; i < n; i++) {
+            if (a->buf[a->off[t] + i] == b->buf[b->off[t] + i]) continue;
+            cnt[t]++;
+            if (*firstdiff < 0 || a->off[t] + i < *firstdiff) *firstdiff = a->off[t] + i;
+        }
+        /* the bytes one read has and the other does not */
+        if (a->siz[t] != b->siz[t]) {
+            long extra = a->siz[t] > b->siz[t] ? a->siz[t] - b->siz[t] : b->siz[t] - a->siz[t];
+            cnt[t] += extra;
+            if (*firstdiff < 0 || a->off[t] + n < *firstdiff) *firstdiff = a->off[t] + n;
+        }
+        *ndiff += cnt[t];
+    }
+}
+
+/* The tracks a sector was listed twice in, with the same data. */
+static int note_same(strbuf *o, const edsk *a, const char *same)
+{
+    int t, n = 0;
+    for (t = 0; t < a->ntrk; t++) {
+        if (!same[t]) continue;
+        if (!n) sb_puts(o, "  Tracks with a sector listed more than once, with the same data:\n");
+        if (n < 10) sb_printf(o, "  cyl %2d side %d: sector listed twice, same data\n",
+                              a->cyl[t], a->head[t]);
+        else if (n == 10) sb_puts(o, "  ... and more tracks\n");
+        n++;
+    }
+    if (n) sb_puts(o, "  SAMdisk saw the same sector header more than once on those\n"
+                      "  tracks: the files differ in size, the data do not.\n\n");
+    return n;
+}
+
 /* Comparison of two reads, byte by byte, with the track map. */
 static int pair(const char *const *fl, int forced, compare_result *r)
 {
@@ -156,7 +217,8 @@ static int pair(const char *const *fl, int forced, compare_result *r)
     const edsk *map;
     long i, lim, ndiff = 0, nhdr = 0, firstdiff = -1;
     long cnt[EDSK_MAXTRK];
-    int t, worst = 0, shown, stdcyl, rc, unstable = 0;
+    char same[EDSK_MAXTRK];
+    int t, worst = 0, shown, stdcyl, rc, unstable = 0, nsame = 0, sizes_explained = 0;
     char s1[32], s2[32];
     strbuf *o = &r->detail;
 
@@ -186,7 +248,36 @@ static int pair(const char *const *fl, int forced, compare_result *r)
     }
     sb_puts(o, "\n");
 
-    if (a->len != b->len) {
+    memset(cnt, 0, sizeof(cnt));
+    memset(same, 0, sizeof(same));
+    stdcyl = forced ? forced : (a->nomcyl ? edsk_snap(a->nomcyl) : 80);
+    lim = (a->len < b->len) ? a->len : b->len;
+    map = a->ok ? a : b;
+    if (a->ok && b->ok)
+        count_tracks(a, b, cnt, same, &ndiff, &nhdr, &firstdiff);
+    else
+        for (i = 0; i < lim; i++) {
+            if (a->buf[i] == b->buf[i]) continue;
+            ndiff++;
+            if (firstdiff < 0) firstdiff = i;
+            t = edsk_track_of(map, i);
+            if (t < 0) nhdr++;
+            else cnt[t]++;
+        }
+    for (t = 0; t < EDSK_MAXTRK; t++)
+        if (cnt[t] && map->cyl[t] < stdcyl) worst = 1;
+    for (t = 0; t < EDSK_MAXTRK; t++) nsame += same[t];
+    /* sizes that differ only by tracks with a sector listed twice; what
+     * follows the last track (SAMdisk's Offset-Info block, the position
+     * of each sector, different on every read) is not data */
+    if (a->len != b->len && nsame && a->ok && b->ok &&
+        a->cyls == b->cyls && a->heads == b->heads) {
+        sizes_explained = 1;
+        for (t = 0; t < a->ntrk; t++)
+            if (a->siz[t] != b->siz[t] && !same[t]) sizes_explained = 0;
+    }
+
+    if (a->len != b->len && !sizes_explained) {
         sb_puts(o, "  WARNING: the files have different sizes.\n");
         if (a->ok && b->ok && a->cyls != b->cyls)
             sb_printf(o, "           The two reads captured a different number of\n"
@@ -195,29 +286,19 @@ static int pair(const char *const *fl, int forced, compare_result *r)
         sb_puts(o, "           Comparing only the part the two files share.\n\n");
     }
 
-    stdcyl = forced ? forced : (a->nomcyl ? edsk_snap(a->nomcyl) : 80);
     geometry(r, a, stdcyl);
     if (forced) sb_printf(o, "  threshold forced to %d cylinders\n\n", stdcyl);
-
-    memset(cnt, 0, sizeof(cnt));
-    lim = (a->len < b->len) ? a->len : b->len;
-    map = a->ok ? a : b;
-
-    for (i = 0; i < lim; i++) {
-        if (a->buf[i] == b->buf[i]) continue;
-        ndiff++;
-        if (firstdiff < 0) firstdiff = i;
-        t = edsk_track_of(map, i);
-        if (t < 0) nhdr++;
-        else {
-            cnt[t]++;
-            if (map->cyl[t] < stdcyl) worst = 1;
-        }
-    }
 
     if (ndiff == 0 && a->len == b->len) {
         sb_puts(o, "  RESULT: the two files are IDENTICAL.\n\n"
                    "  The read is perfectly reproducible. Catalog it as clean.\n\n");
+        r->agree = 2;
+        rc = finish(r, V_IDENTICAL); goto out;
+    }
+    if (ndiff == 0 && sizes_explained) {
+        note_same(o, a->ok ? a : b, same);
+        sb_puts(o, "  RESULT: the data of the two reads are IDENTICAL.\n\n"
+                   "  The read is reproducible. Catalog it as clean.\n\n");
         r->agree = 2;
         rc = finish(r, V_IDENTICAL); goto out;
     }
@@ -244,6 +325,7 @@ static int pair(const char *const *fl, int forced, compare_result *r)
         shown++;
     }
     sb_puts(o, "\n");
+    if (nsame) note_same(o, map, same);
     r->unstable_tracks = unstable;
 
     if (!map->ok) {
