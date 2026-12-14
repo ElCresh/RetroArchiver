@@ -4,7 +4,7 @@ RetroArchiver - Third-party notices
 RetroArchiver archives retro software collections (3.5" floppy disks,
 CDs and DVDs) on a PC with Windows XP SP3. Its setup program,
 RetroArchiver-Setup.exe, includes and installs the third-party work
-listed below. Items 1 to 4 and 6 are redistributed exactly as their
+listed below. Items 1 to 4, 6 and 7 are redistributed exactly as their
 authors publish them, without modifications: the setup only unpacks,
 copies or runs the original files, whose SHA-256 checksums are listed in
 installer/third-party.txt in the source repository. Item 5, BearSSL, is a
@@ -125,3 +125,27 @@ Used for: the certificate authorities RetroArchiver trusts when it
           and not compiled in, so it can be renewed without a new
           RetroArchiver: a cacert.pem in the user's own RetroArchiver
           folder, under Application Data, is used instead of this one.
+
+
+7. DiscImageCreator 20260101, build for Windows 2000 (w2k1)
+-----------------------------------------------------------
+Author:   sarami (DiscImageCreator); the changes for Windows 2000 are
+          by the author of RetroArchiver
+Website:  https://github.com/ElCresh/DiscImageCreator, branch w2k (the
+          complete source of this build); release 20260101-w2k1
+License:  Apache License 2.0, see licenses\DiscImageCreator-LICENSE.txt.
+          The executable also contains zlib and other code with its own
+          license: the list and the license texts are in its NOTICE file,
+          see licenses\DiscImageCreator-w2k-NOTICE.txt. The files changed
+          from the original sources are listed in CHANGES.w2k.txt.
+Package:  DiscImageCreator_20260101-w2k1.zip. It is installed on Windows
+          2000 only: there DiscImageCreator.exe from the Release_ANSI_w2k
+          folder replaces the official one of item 3 in tools\DIC, and
+          NOTICE.w2k.txt, CHANGES.w2k.txt and README.w2k.md go next to
+          it, unmodified. The other files of item 3 (driveOffset.txt and
+          the rest) stay the official ones. From Windows XP on, the
+          official build of item 3 is installed.
+Used for: reading CDs and DVDs on Windows 2000, where the official build
+          does not start (it needs the Visual C++ runtime of item 4 and
+          XmlLite.dll, which Windows 2000 does not have). It is a
+          static build: it needs no runtime.

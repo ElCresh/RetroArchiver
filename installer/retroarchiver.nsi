@@ -22,6 +22,8 @@
 ; placed by the previous setup in C:\samdisk and C:\DIC move to tools\.
 ; The Visual C++ 14.27 runtime for DiscImageCreator is installed only if it is
 ; missing or older: the same x86 package works from XP SP3 to Windows 11.
+; On Windows 2000 neither the runtime nor the official DiscImageCreator
+; start: there our static build (dicw2k) replaces its exe.
 ;
 ; English and Italian: the setup asks at the start (Windows' language is the
 ; one proposed), shows its pages in that language and writes it as
@@ -102,7 +104,7 @@ VIAddVersionKey /LANG=1040 "LegalCopyright" "SAMdisk, fdrawcmd.sys e DiscImageCr
 
 Var Summary     ; text of the final page and of install-check.txt
 Var FdResult      ; how the fdrawcmd.sys installation went this time
-Var Runtime     ; "ok", "old", "missing" or "noucrt"
+Var Runtime     ; "ok", "old", "missing", "noucrt" or "static" (Windows 2000)
 Var VcResult      ; how the runtime installation went this time
 Var ArchiveDir    ; C:\RetroArchive, on the system drive
 Var IniConv       ; keys converted from Italian in the defaults ini
@@ -440,8 +442,14 @@ FunctionEnd
 
 ; the Visual C++ 2015-2019 x86 runtime: $Runtime = ok, old, missing or
 ; noucrt. On XP there is no WOW6432Node; on 64-bit Windows the registry of a
-; 32-bit program ends up there by itself.
+; 32-bit program ends up there by itself. On Windows 2000 "static": there
+; the setup installs our DiscImageCreator build, linked statically, which
+; needs no runtime (and the package does not install there anyway)
 Function CheckRuntime
+  ${If} ${AtMostWin2000}
+    StrCpy $Runtime "static"
+    Return
+  ${EndIf}
   Call CheckVcRuntime
   ; it also needs the Universal CRT: on XP the package copies it into
   ; system32, on 7 and 8.1 it installs update KB2999226 with wusa, which can
@@ -670,16 +678,16 @@ SectionEnd
 
 ; before DiscImageCreator, which needs it. Installed only if missing or
 ; older than 14.27: the x86 package works from XP SP3 to Windows 11,
-; even 64-bit (DiscImageCreator is 32-bit). It does not work on Windows 2000.
+; even 64-bit (DiscImageCreator is 32-bit). Not on Windows 2000, where it
+; does not install and our static build of DiscImageCreator does not need it.
 Section "$(L_SEC_VCREDIST)" SEC_VCREDIST
   Call CheckRuntime
   ${If} $Runtime == "ok"
     DetailPrint "$(L_VC_PRESENT)"
     Return
   ${EndIf}
-  ${If} ${AtMostWin2000}
-    StrCpy $VcResult "$(L_VC_UNSUPPORTED)"
-    DetailPrint "$(L_VC_RESULT)."
+  ${If} $Runtime == "static"
+    DetailPrint "$(L_VC_NOTNEEDED)"
     Return
   ${EndIf}
   InitPluginsDir
@@ -714,9 +722,20 @@ Section "$(L_SEC_DIC)" SEC_DIC
   ${EndIf}
   SetOutPath "${DIC_DIR}"
   File /r "${THIRD_PARTY}/dic/*"
+  ; the official build does not start on Windows 2000: there our static
+  ; build replaces its exe, with its notices; the data files (driveOffset.txt
+  ; and the rest) stay the official ones
+  ${If} ${AtMostWin2000}
+    DetailPrint "$(L_DIC_W2K)"
+    File "${THIRD_PARTY}/dicw2k/DiscImageCreator.exe"
+    File "${THIRD_PARTY}/dicw2k/NOTICE.w2k.txt"
+    File "${THIRD_PARTY}/dicw2k/CHANGES.w2k.txt"
+    File "${THIRD_PARTY}/dicw2k/README.w2k.md"
+  ${EndIf}
   SetOutPath "$INSTDIR"
   Call CheckRuntime
   ${If} $Runtime != "ok"
+  ${AndIf} $Runtime != "static"
     Call WarnRuntime
   ${EndIf}
 SectionEnd
@@ -764,9 +783,10 @@ Section "-Check"
     ${If} $R1 == "${DLL_NOT_FOUND}"
       StrCpy $R2 "$(L_DIC_NORUNTIME)"
     ${Else}
+      ; the whole version, 20260101T233129: the time tells the official
+      ; build from ours for Windows 2000 (20260101T000001)
       StrCpy $R1 "Build, "
       Call WordAfter
-      StrCpy $R2 $R2 8
       ${If} $R2 == ""
         StrCpy $R2 "$(L_NOANSWER)"
       ${EndIf}
@@ -782,6 +802,8 @@ Section "-Check"
     StrCpy $R2 "$(L_RT_OLD)"
   ${ElseIf} $Runtime == "noucrt"
     StrCpy $R2 "$(L_RT_NOUCRT)"
+  ${ElseIf} $Runtime == "static"
+    StrCpy $R2 "$(L_RT_STATIC)"
   ${Else}
     StrCpy $R2 "$(L_RT_MISSING)"
   ${EndIf}
@@ -799,6 +821,7 @@ Section "-Check"
   ${If} $Runtime == "noucrt"
     StrCpy $Summary "$Summary$\r$\n$\r$\n$(L_SUM_NOUCRT)"
   ${ElseIf} $Runtime != "ok"
+  ${AndIf} $Runtime != "static"
     StrCpy $Summary "$Summary$\r$\n$\r$\n$(L_SUM_NORUNTIME)"
   ${EndIf}
   StrCpy $Summary "$Summary$\r$\n$\r$\n$(L_SUM_ALSO)"
@@ -809,6 +832,7 @@ Section "-Check"
   FileWriteUTF16LE $0 "RetroArchiver ${VERSION}$\r$\n$\r$\n$Summary$\r$\n"
   ${If} $Runtime != "ok"
   ${AndIf} $Runtime != "noucrt"
+  ${AndIf} $Runtime != "static"
     FileWriteUTF16LE $0 "$\r$\n$(L_CHECK_VC)$\r$\n${VCREDIST_URL}$\r$\n"
   ${EndIf}
   FileClose $0
@@ -858,6 +882,7 @@ Section "Uninstall"
   Delete "$INSTDIR\licenses\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\licenses\*-LICENSE.txt"
   Delete "$INSTDIR\licenses\${T_cacert_LICENSE_FILE}"
+  Delete "$INSTDIR\licenses\${T_dicw2k_LICENSE_FILE}"
   RMDir "$INSTDIR\licenses"
   ; the CA bundle and its folder; a cacert.pem of the user's own is elsewhere
   !insertmacro T_cacert_REMOVE "$INSTDIR\certs"
@@ -867,6 +892,8 @@ Section "Uninstall"
 
   ; of the third-party programs only their files: anything else next to them stays
   !insertmacro T_samdisk_REMOVE "${SAMDISK_DIR}"
+  ; the Windows 2000 build first: its files sit among the official ones
+  !insertmacro T_dicw2k_REMOVE "${DIC_DIR}"
   !insertmacro T_dic_REMOVE "${DIC_DIR}"
   RMDir "$INSTDIR\tools"
 

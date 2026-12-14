@@ -102,6 +102,9 @@ int  optical_find_dat(char *path, size_t n, char *date, size_t dn);
 /* a DiscImageCreator progress line ("Creating .scm (LBA)
  * 1234/300000"): 1 with the two numbers, 0 if it is a normal line */
 int  optical_progress(const char *line, long *done, long *total);
+/* 1 for a DiscImageCreator line that says nothing about an error (version,
+ * times, progress): it is not "the last line" of a failed read */
+int  optical_dic_noise(const char *line);
 /* before a read: are there need free bytes in dir, and can the file
  * system hold a file of biggest bytes (FAT32: 4 GB)? 0 yes, -1 with the
  * reason */

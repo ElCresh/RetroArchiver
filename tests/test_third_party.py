@@ -197,6 +197,19 @@ def main():
     m = re.search(r'BEARSSL_VERSION L"0\.6\+ git ([0-9a-f]{8}) \((\d{4}-\d\d-\d\d)\)"', about)
     ok(m is not None and ("commit " + m.group(1)) in notices and ("(" + m.group(2) + ")") in notices,
        "BearSSL: the About window names the commit of THIRD-PARTY-NOTICES.txt")
+    # our DiscImageCreator build for Windows 2000: its licence file is the
+    # NOTICE.w2k.txt of its zip, unchanged (zlib and the rest linked in)
+    w2k = [l.split("|") for l in real.splitlines() if l.startswith("dicw2k|")]
+    ok(len(w2k) == 1 and w2k[0][8] == "DiscImageCreator-w2k-NOTICE.txt",
+       "installer/third-party.txt: the dicw2k line, with the NOTICE as its licence")
+    notice = os.path.join(ROOT, "installer", "licenses", "DiscImageCreator-w2k-NOTICE.txt")
+    if len(w2k) == 1 and os.path.isfile(os.path.join(REAL_DOWNLOADS, w2k[0][3])):
+        with zipfile.ZipFile(os.path.join(REAL_DOWNLOADS, w2k[0][3])) as zf:
+            ok(os.path.isfile(notice) and open(notice, "rb").read() == zf.read("NOTICE.w2k.txt"),
+               "dicw2k: installer/licenses has the NOTICE.w2k.txt of the zip")
+    else:
+        ok(os.path.isfile(notice), "dicw2k: the NOTICE is in installer/licenses")
+        print("  skip the NOTICE of the downloaded dicw2k zip: not in installer/third-party")
     if os.path.isfile(os.path.join(REAL_DOWNLOADS, "cacert.pem")):
         code, out = run_age(REAL_LIST, REAL_DOWNLOADS, 12, real_version())
         ok(code == 0, "the downloaded cacert.pem is still good for a release")

@@ -81,7 +81,8 @@
   "$0, che serve a DiscImageCreator: senza, i CD e i DVD non si leggono (i floppy sì).$\r$\n$\r$\nInstallalo da Windows Update (KB2999226, $\"Aggiornamento per Universal C Runtime in Windows$\"), poi riavvia Windows. Rilanciare questo setup non lo installa."
 !insertmacro TEXT L_VC_PRESENT "Visual C++ runtime 14.27 or newer: already there." \
   "Runtime di Visual C++ 14.27 o più nuovo: c'è già."
-!insertmacro TEXT L_VC_UNSUPPORTED "it does not work on this version of Windows" "non va su questa versione di Windows"
+!insertmacro TEXT L_VC_NOTNEEDED "Visual C++ runtime: not needed on Windows 2000, where DiscImageCreator is a build that does without it." \
+  "Runtime di Visual C++: non serve su Windows 2000, dove DiscImageCreator è una build che ne fa a meno."
 !insertmacro TEXT L_VC_RESULT "Visual C++ runtime: $VcResult" "Runtime di Visual C++: $VcResult"
 !insertmacro TEXT L_VC_INSTALLING "Installing the Visual C++ runtime ${T_vcredist_VERSION}..." \
   "Installo il runtime di Visual C++ ${T_vcredist_VERSION}..."
@@ -110,6 +111,8 @@
   "SAMdisk passa da ${OLD_SAMDISK_DIR} a ${SAMDISK_DIR}."
 !insertmacro TEXT L_DIC_MOVES "DiscImageCreator moves from ${OLD_DIC_DIR} to ${DIC_DIR}." \
   "DiscImageCreator passa da ${OLD_DIC_DIR} a ${DIC_DIR}."
+!insertmacro TEXT L_DIC_W2K "Windows 2000: installing the DiscImageCreator build for Windows 2000 (${T_dicw2k_VERSION})." \
+  "Windows 2000: installo la build di DiscImageCreator per Windows 2000 (${T_dicw2k_VERSION})."
 !insertmacro TEXT L_FD_INSTALLING "Installing fdrawcmd.sys (${T_fdrawcmd_FILE} /S)..." \
   "Installo fdrawcmd.sys (${T_fdrawcmd_FILE} /S)..."
 !insertmacro TEXT L_FD_FAILED "it failed (code $0)" "non riuscita (codice $0)"
@@ -129,6 +132,7 @@
 !insertmacro TEXT L_RT_OLD "older than 14.27" "più vecchio della 14.27"
 !insertmacro TEXT L_RT_MISSING "missing" "manca"
 !insertmacro TEXT L_RT_NOUCRT "without the Universal C Runtime (KB2999226)" "senza l'Universal C Runtime (KB2999226)"
+!insertmacro TEXT L_RT_STATIC "not needed on Windows 2000" "non serve su Windows 2000"
 !insertmacro TEXT L_RT_NOW "$R2 (installed now)" "$R2 (installato ora)"
 !insertmacro TEXT L_SUM_RUNTIME "• Visual C++ runtime 14.27: $R2" "• runtime di Visual C++ 14.27: $R2"
 !insertmacro TEXT L_SUM_ARCHIVE "• archive: $R2" "• archivio: $R2"

@@ -332,13 +332,15 @@ typedef struct {
     int leadin;         /* the drive cannot read the lead-in (1, LBA -1) or the lead-out (2) */
 } tee;
 
-/* DIC housekeeping lines that do not explain an error */
-static int boring(const char *line)
+/* DIC housekeeping lines that do not explain an error; our build for
+ * Windows 2000 prints a line of its own under the version */
+int optical_dic_noise(const char *line)
 {
     const char *p = line;
     while (*p == ' ' || *p == '\t') p++;
     return !*p || !strncmp(p, "StartTime", 9) || !strncmp(p, "EndTime", 7) || !strncmp(p, "AppVersion", 10) ||
-           !strncmp(p, "32 bit", 6) || !strncmp(p, "64 bit", 6) || optical_progress(p, NULL, NULL);
+           !strncmp(p, "32 bit", 6) || !strncmp(p, "64 bit", 6) ||
+           !strncmp(p, "RetroArchiver build for", 23) || optical_progress(p, NULL, NULL);
 }
 
 /* Without zero C2 errors at the end DIC makes no image at all, and on the
@@ -405,7 +407,7 @@ static void tee_line(void *c, const char *line)
         if (strstr(line, "UNIT_ATTENTION")) t->unit_att++;
         if (t->sf && t->unit_att >= RESET_STOP && !t->stopped) { t->stopped = 1; runner_cancel(); }
     }
-    if (!boring(line)) str_copy(t->last, sizeof(t->last), line);
+    if (!optical_dic_noise(line)) str_copy(t->last, sizeof(t->last), line);
     /* "Remains 3 c2 error. Rereading times: 20/ 20" is also a result */
     if (t->f && (!optical_progress(line, NULL, NULL) || strstr(line, "error"))) fprintf(t->f, "%s\n", line);
     if (t->fn) t->fn(t->ctx, line);
