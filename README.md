@@ -244,8 +244,11 @@ Run `RetroArchiver-Setup.exe` on the archiving PC. It installs:
 - [SAMdisk](https://simonowen.com/samdisk/) 3.8.12 and the
   [fdrawcmd.sys](https://simonowen.com/fdrawcmd/) floppy driver;
 - [DiscImageCreator](https://github.com/saramibreak/DiscImageCreator)
-  for CDs and DVDs, and the Visual C++ 2015-2019 x86 runtime (14.27,
-  the last version that installs on XP) only if it is missing.
+  for CDs and DVDs, with its `DiscImageCreator.exe` and `EccEdc.exe`
+  replaced by static MinGW builds
+  ([DiscImageCreator](https://github.com/ElCresh/DiscImageCreator/tree/w2k),
+  [EccEdc](https://github.com/ElCresh/EccEdc/tree/w2k)) that need no
+  Visual C++ runtime and run from Windows 2000 to Windows 11.
 
 Settings are kept per user in `Application Data\RetroArchiver`, and
 changed in Tools > Settings: General (language, archive folder, maximum

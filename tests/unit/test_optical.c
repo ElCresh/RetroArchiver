@@ -125,11 +125,13 @@ static void test_progress(void)
     CHECK(optical_progress("Creating .bin from -1 to 300 (LBA)     99", &a, &b) && a == 100 && b == 301);
     CHECK(!optical_progress("Creating .bin from 0 to 0 (LBA) 5", NULL, NULL));
     CHECK(cd_media.phase_of("LBA[-00001, 0xffffffff] Reread NG") == NULL);
-    /* the version lines, also the one of our build for Windows 2000, are
+    /* the version lines, also those of our static builds, are
      * not the reason a read stopped */
     CHECK(optical_dic_noise("AppVersion"));
     CHECK(optical_dic_noise("\t32 bit, AnsiBuild, 20260101T000001"));
     CHECK(optical_dic_noise("\tRetroArchiver build for Windows 2000, w2k1"));
+    CHECK(optical_dic_noise("\tRetroArchiver build for Windows 2000 and later (MinGW, static), w2k2"));
+    CHECK(optical_dic_noise("\t32 bit, AnsiBuild, 20260101T000004"));
     CHECK(optical_dic_noise("Creating .scm (LBA)   1234/ 300000"));
     CHECK(!optical_dic_noise("[F:ReadCDForFileSystem][L:123] GetLastError: 5, Access is denied."));
     CHECK(!optical_dic_noise("RetroArchiver: stopping DiscImageCreator at reread 3 of 20"));

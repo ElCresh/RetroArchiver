@@ -4,10 +4,12 @@ RetroArchiver - Third-party notices
 RetroArchiver archives retro software collections (3.5" floppy disks,
 CDs and DVDs) on a PC with Windows XP SP3. Its setup program,
 RetroArchiver-Setup.exe, includes and installs the third-party work
-listed below. Items 1 to 4, 6 and 7 are redistributed exactly as their
-authors publish them, without modifications: the setup only unpacks,
-copies or runs the original files, whose SHA-256 checksums are listed in
-installer/third-party.txt in the source repository. Item 5, BearSSL, is a
+listed below. Items 1, 2, 3 and 5 are redistributed exactly as their
+authors publish them, without modifications; items 6 and 7 are builds of
+DiscImageCreator and EccEdc made for RetroArchiver from modified sources,
+published with their source. For all of them the setup only unpacks,
+copies or runs the published files, whose SHA-256 checksums are listed in
+installer/third-party.txt in the source repository. Item 4, BearSSL, is a
 source library compiled into RetroArchiver.exe, so it has no line in that
 list: its sources are in third_party/bearssl in the source repository,
 unmodified.
@@ -67,25 +69,7 @@ Used for: reading CDs and DVDs into images. RetroArchiver and dskrun run
           DiscImageCreator as a separate program.
 
 
-4. Microsoft Visual C++ 2015-2019 Redistributable (x86) 14.27.29114
---------------------------------------------------------------------
-Author:   Microsoft Corporation
-Website:  https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
-License:  Microsoft Software License Terms for the Visual C++
-          Redistributable, shown by the package itself. The setup runs
-          the package with /install /quiet /norestart, so the terms are
-          not displayed: installing RetroArchiver with this component
-          means accepting the Microsoft license terms of the package.
-Package:  VC_redist.x86.exe (signed by Microsoft Corporation), run
-          unmodified by the setup only when the runtime is missing or
-          older than 14.27. Version 14.27 is the last one that installs
-          on Windows XP.
-Used for: the runtime libraries DiscImageCreator needs. RetroArchiver
-          itself does not use them. It stays installed when RetroArchiver
-          is uninstalled.
-
-
-5. BearSSL (built into RetroArchiver.exe)
+4. BearSSL (built into RetroArchiver.exe)
 -----------------------------------------
 Author:   Thomas Pornin <pornin@bolet.org>
 Website:  https://www.bearssl.org/
@@ -105,7 +89,7 @@ Used for: the TLS of the HTTPS connection to Archive.org, when
           dskrun and dskdiff do not use it.
 
 
-6. Mozilla CA certificate list (cacert.pem) 2026-10-20
+5. Mozilla CA certificate list (cacert.pem) 2026-10-20
 ------------------------------------------------------
 Author:   the certificate authority list of the Mozilla Foundation (the
           certdata.txt of Network Security Services), extracted in PEM
@@ -127,25 +111,47 @@ Used for: the certificate authorities RetroArchiver trusts when it
           folder, under Application Data, is used instead of this one.
 
 
-7. DiscImageCreator 20260101, build for Windows 2000 (w2k1)
------------------------------------------------------------
-Author:   sarami (DiscImageCreator); the changes for Windows 2000 are
-          by the author of RetroArchiver
+6. DiscImageCreator 20260101, static build (w2k2)
+--------------------------------------------------
+Author:   sarami (DiscImageCreator); the changes for this build are by
+          the author of RetroArchiver
 Website:  https://github.com/ElCresh/DiscImageCreator, branch w2k (the
-          complete source of this build); release 20260101-w2k1
+          complete source of this build); release 20260101-w2k2
 License:  Apache License 2.0, see licenses\DiscImageCreator-LICENSE.txt.
           The executable also contains zlib and other code with its own
           license: the list and the license texts are in its NOTICE file,
           see licenses\DiscImageCreator-w2k-NOTICE.txt. The files changed
           from the original sources are listed in CHANGES.w2k.txt.
-Package:  DiscImageCreator_20260101-w2k1.zip. It is installed on Windows
-          2000 only: there DiscImageCreator.exe from the Release_ANSI_w2k
-          folder replaces the official one of item 3 in tools\DIC, and
-          NOTICE.w2k.txt, CHANGES.w2k.txt and README.w2k.md go next to
-          it, unmodified. The other files of item 3 (driveOffset.txt and
-          the rest) stay the official ones. From Windows XP on, the
-          official build of item 3 is installed.
-Used for: reading CDs and DVDs on Windows 2000, where the official build
-          does not start (it needs the Visual C++ runtime of item 4 and
-          XmlLite.dll, which Windows 2000 does not have). It is a
-          static build: it needs no runtime.
+Package:  DiscImageCreator_20260101-w2k2.zip. On every version of Windows
+          DiscImageCreator.exe from its Release_ANSI_w2k folder replaces
+          the official one of item 3 in tools\DIC, and NOTICE.w2k.txt,
+          CHANGES.w2k.txt and README.w2k.md go next to it, unmodified.
+          The other files of item 3 (driveOffset.txt and the rest) stay
+          the official ones.
+Used for: reading CDs and DVDs. It is compiled with MinGW-w64 and linked
+          statically: unlike the official build, which needs the Visual
+          C++ 2015-2019 runtime and XmlLite.dll, it needs no runtime, and
+          it starts from Windows 2000 SP4 to Windows 11.
+
+
+7. EccEdc 20250115, static build (w2k1)
+---------------------------------------
+Author:   sarami (EccEdc), with the ECC/EDC code of ECM by Neill Corlett;
+          the changes for this build are by the author of RetroArchiver
+Website:  https://github.com/ElCresh/EccEdc, branch w2k (the complete
+          source of this build); release 20250115-w2k1. The original:
+          https://github.com/saramibreak/EccEdc
+License:  GNU General Public License version 3 or later; the license
+          text is installed in tools\DIC\EccEdc-w2k\LICENSE. The
+          executable also contains the GCC runtime (GPL 3 with the GCC
+          Runtime Library Exception) and the mingw-w64 runtime: the list
+          and their license texts are in its NOTICE file, see
+          licenses\EccEdc-w2k-NOTICE.txt. The files changed from the
+          original sources are listed in CHANGES.w2k.txt.
+Package:  EccEdc_20250115-w2k1.zip. On every version of Windows EccEdc.exe
+          from its Release_w2k folder replaces the official one of item 3
+          in tools\DIC; LICENSE, NOTICE.w2k.txt, CHANGES.w2k.txt and
+          README.w2k.md go, unmodified, in tools\DIC\EccEdc-w2k.
+Used for: the ECC/EDC check of every sector that DiscImageCreator runs
+          after reading a CD. Like item 6 it is a static MinGW-w64 build
+          that needs no Visual C++ runtime.

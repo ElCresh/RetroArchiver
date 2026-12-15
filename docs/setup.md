@@ -6,14 +6,14 @@ verified**.
 
 Status at 17 October 2026: floppies work and are tested on the physical
 PC. CDs and DVDs are in the program and tested on the VM with a fake
-DiscImageCreator; the real DIC starts on XP with the Visual C++ 14.27
-runtime and reads the disc's table of contents, but dumping a real CD
-still has to be tested on the physical PC.
+DiscImageCreator; the real DIC starts on XP and reads the disc's table of
+contents, but dumping a real CD still has to be tested on the physical PC.
 
 **Everything is installed with `RetroArchiver-Setup.exe`** (see
-[Installation](#installation)): RetroArchiver, SAMdisk, fdrawcmd.sys,
-DiscImageCreator and, only if it is missing, the Visual C++ 14.27 runtime
-that DiscImageCreator needs. Nothing to install by hand.
+[Installation](#installation)): RetroArchiver, SAMdisk, fdrawcmd.sys and
+DiscImageCreator, whose `DiscImageCreator.exe` and `EccEdc.exe` are our
+static builds: no Visual C++ runtime is needed (since 2026-12-15 the setup
+no longer installs one). Nothing to install by hand.
 
 **Space for a CD:** DiscImageCreator saves the tracks, a single image, the
 subchannel and the C2 data: an 80-minute CD needs about 1.6 GB.
@@ -28,8 +28,7 @@ RetroArchiver checks the free space before reading.
 | fdrawcmd.sys | floppies | in the setup; verified (PC) |
 | SAMdisk 3.8.12 (3.x series) | floppies | in the setup; verified (PC) |
 | CD/DVD drive | CDs/DVDs | present on the PC, model still to be read |
-| DiscImageCreator 20260101 | CDs/DVDs | in the setup; starts on XP with the runtime (VM, PC) |
-| Visual C++ Redistributable 14.27 x86 | DiscImageCreator | in the setup, only if missing; verified (VM: removed and reinstalled by the setup; PC: installed by the setup) |
+| DiscImageCreator 20260101 | CDs/DVDs | in the setup, with our static builds of `DiscImageCreator.exe` (20260101-w2k2) and `EccEdc.exe` (20250115-w2k1): no Visual C++ runtime |
 | Administrator account | DiscImageCreator | to be verified |
 | NTFS disk for the archive | DVDs over 4 GB | recommended |
 | redump DAT "IBM PC compatible" | verifying CDs | optional |
@@ -76,8 +75,7 @@ RetroArchiver checks the free space before reading.
    | RetroArchiver | `<folder>\` | required: `RetroArchiver.exe`, `dskrun.exe`, `dskdiff.exe`, `README.txt`, the guides in `docs\`, the third-party notices and licenses in `licenses\` |
    | SAMdisk 3.8.12 | `<folder>\tools\samdisk\` | with its license |
    | fdrawcmd.sys 1.0.1.11 | Windows driver | runs Simon Owen's `FdInstall.exe /S` |
-   | Visual C++ runtime 14.27.29114 x86 | Windows | only if missing or older: `VC_redist.x86.exe /install /quiet /norestart`; the same package works from XP SP3 to Windows 11, 64-bit included |
-   | DiscImageCreator 20260101 | `<folder>\tools\DIC\` | the whole `Release_ANSI` folder, with `LICENSE` and `README.md` from the zip |
+   | DiscImageCreator 20260101 | `<folder>\tools\DIC\` | the whole `Release_ANSI` folder, with `LICENSE` and `README.md` from the zip; then, on every Windows, our static `DiscImageCreator.exe` (20260101-w2k2, with `NOTICE.w2k.txt`, `CHANGES.w2k.txt`, `README.w2k.md`) and `EccEdc.exe` (20250115-w2k1, its notices in `EccEdc-w2k\`) over the official ones |
 
    It creates the archive folder `C:\RetroArchive` (on the system drive),
    the Start menu shortcuts (RetroArchiver, Read me, Third-party notices,
@@ -87,12 +85,10 @@ RetroArchiver checks the free space before reading.
    (and in `<folder>\install-check.txt`, written by the setup as
    administrator: it applies to the whole installation and any user can
    read it): the SAMdisk version, whether fdrawcmd.sys is installed and
-   running, the DiscImageCreator version, the runtime ("present" or
-   "installed now") and the archive folder. If the runtime does not
-   install it says so, with a warning and the link to install it by hand:
-   floppies still work, CDs and DVDs do not.
+   running, the full DiscImageCreator version (`20260101T000004` is our
+   static build), whether EccEdc is there, and the archive folder.
 4. **Restart** if the last page asks: a freshly installed fdrawcmd.sys
-   usually starts only after a restart (rarely the runtime asks too).
+   usually starts only after a restart.
 
 **The default RetroArchiver.ini.** Next to `RetroArchiver.exe` the setup
 writes the defaults: `ArchiveFolder=C:\RetroArchive`, `MaxReads=3` and
@@ -134,7 +130,7 @@ licenses and the shortcuts. **It does not touch the archive**; for the
 settings of the user who uninstalls (`Application Data\RetroArchiver`) it
 asks (the suggested answer is to keep them). It does not remove
 fdrawcmd.sys, which has its own *Fdrawcmd.sys 1.0.1.11* entry in Add or
-Remove Programs, nor the Visual C++ runtime.
+Remove Programs, nor a Visual C++ runtime that an older setup installed.
 
 **Silently.** `RetroArchiver-Setup.exe /S` installs everything without
 questions (`Uninstall.exe /S` removes it, keeping the user's settings);
@@ -183,25 +179,25 @@ installed by hand.
    (`[Optical] NoLeadInDrives`, vendor, product and firmware) and from then
    on reads its data CDs with `data` straight away; the status bar says so.
    Audio and mixed-mode CDs still need a drive that reads the lead-in.
-2. **Visual C++ Redistributable 2015-2019, version 14.27.29114, x86** (in
-   the setup, which installs it only if missing). It is the last version
-   that installs on XP; newer ones do not (and Microsoft's "latest
-   version" link downloads one of those). It does not install on Windows
-   2000. It downloads without an account from Microsoft's server:
-
-   <https://download.visualstudio.microsoft.com/download/pr/56f631e5-4252-4f28-8ecc-257c7bf412b8/D305BAA965C9CD1B44EBCD53635EE9ECC6D85B54210E2764C8836F4E9DEFA345/VC_redist.x86.exe>
-
-   13.6 MB, SHA-256 `d305baa965c9cd1b44ebcd53635ee9ecc6d85b54210e2764c8836f4e9defa345`
-   (it is also the long part of the address), signed by Microsoft
-   Corporation. Install it with a double click, or silently with
-   `VC_redist.x86.exe /install /quiet /norestart`. **Verified** on the XP VM.
+2. **No Visual C++ runtime.** The official `DiscImageCreator.exe` and
+   `EccEdc.exe` need the Visual C++ 2015-2019 x86 runtime (14.27 is the
+   last one that installs on XP, none installs on Windows 2000). The setup
+   replaces both with our static MinGW builds, which need nothing: the
+   forks <https://github.com/ElCresh/DiscImageCreator> and
+   <https://github.com/ElCresh/EccEdc>, branch `w2k`, releases
+   `20260101-w2k2` and `20250115-w2k1`. Of the other programs of the
+   package, DIC runs `i6comp.exe` and `E_WISE_W.EXE` (only kernel32 and
+   user32: they start everywhere) while it looks for protections, and
+   `DVDAuth.exe` (for the key of a CSS-protected DVD) and `unscrambler.exe`
+   (raw DVD reads, not used by RetroArchiver), which do need the runtime:
+   without it DIC only notes that the key file is missing.
 3. **DiscImageCreator 20260101** (in the setup) from
    <https://github.com/saramibreak/DiscImageCreator/releases>
    (`DiscImageCreator_20260101.zip`, 546 KB, SHA-256
    `f8e4814fca491f0f713b346fb406ed6807ae514507d494d1caea0718dea06ffc`):
-   the `Release_ANSI` folder is extracted to `<folder>\tools\DIC\`. The
-   `zlib1.dll` that comes with it declares Windows Vista as its minimum,
-   but XP loads it anyway (**verified** on the VM).
+   the `Release_ANSI` folder is extracted to `<folder>\tools\DIC\`, then
+   the two exes of step 2 go over the official ones. The `zlib1.dll` of
+   the package is no longer used: our build has zlib inside.
    From a folder with spaces (`C:\Program Files\...` on English Windows)
    DIC starts: `/v` and `ls` were tested on a Windows 11 host with DIC in
    `...\Program Files prova\RetroArchiver\tools\DIC\` (RetroArchiver
@@ -216,9 +212,11 @@ installed by hand.
    the database is "verified by redump"; without it, two reads are made
    and compared. The window shows the DAT's date and warns when it is old.
 5. **Check:** `<folder>\tools\DIC\DiscImageCreator.exe /v` should print
-   the version (`32 bit, AnsiBuild, 20260101T233129`; verified on the VM).
-   If "VCRUNTIME140.dll was not found" appears instead, the runtime of
-   step 2 is missing. In RetroArchiver's box preparation the status bar
+   the version (`32 bit, AnsiBuild, 20260101T000004` and "RetroArchiver
+   build for Windows 2000 and later (MinGW, static), w2k2"; the official
+   build says `20260101T233129`). If "VCRUNTIME140.dll was not found"
+   appears instead, that is the official build, not the setup's. In
+   RetroArchiver's box preparation the status bar
    shows the version when it finds the program.
 
 ## RetroArchiver
@@ -332,10 +330,10 @@ the top of the Archive): the choice goes into the user's ini.
 ## Credits and licenses
 
 RetroArchiver bundles and installs, unmodified, SAMdisk 3.8.12 and
-fdrawcmd.sys 1.0.1.11 by Simon Owen (MIT), DiscImageCreator 20260101 by
-sarami (Apache 2.0) and the Visual C++ 2015-2019 14.27.29114 runtime by
-Microsoft (under its license terms: the setup installs it silently, so
-installing it means accepting them). Authors, sites, licenses and what
+fdrawcmd.sys 1.0.1.11 by Simon Owen (MIT) and DiscImageCreator 20260101 by
+sarami (Apache 2.0), with our static builds of DiscImageCreator (Apache
+2.0) and EccEdc (GPL 3 or later), whose sources are in the forks named
+above. Authors, sites, licenses and what
 RetroArchiver does with each program are in
 [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt); the original license
 texts in `installer/licenses/`. The setup shows the notices before the

@@ -68,7 +68,8 @@
 #define EXIT_MARK        "RetroArchiver: DiscImageCreator exited with code "
 #define EXIT_MARK_261017 "RetroArchiver: DiscImageCreator e' uscito con il codice "
 
-/* DIC starts but Windows cannot find a DLL: on XP the Visual C++ runtimes */
+/* DIC starts but Windows cannot find a DLL: an official build (which needs
+ * the Visual C++ runtime) instead of the static one the setup installs */
 #define DLL_NOT_FOUND ((int)0xC0000135)
 #define ENTRY_NOT_FOUND ((int)0xC0000139)
 #define INIT_FAILED ((int)0xC0000142)
@@ -468,7 +469,8 @@ static int check(strbuf *msg)
         return -1;
     }
     if (dll_missing(code)) {
-        sb_printf(msg, "%s does not start: the Visual C++ 2015-2019 x86 runtimes are missing.", dic);
+        sb_printf(msg, "%s does not start: a DLL it needs is missing (the official DiscImageCreator "
+                       "needs the Visual C++ 2015-2019 x86 runtime).", dic);
         return -1;
     }
     if (code != 0) {

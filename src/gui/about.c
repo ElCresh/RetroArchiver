@@ -25,14 +25,12 @@
 #define FDRAW_CTL_CODE(i, m) CTL_CODE(FILE_DEVICE_UNKNOWN, i, m, FILE_READ_DATA | FILE_WRITE_DATA)
 #define IOCTL_FDRAWCMD_GET_VERSION FDRAW_CTL_CODE(0x888, METHOD_BUFFERED)
 
-#define VCRT_KEY L"SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x86"
-
 /* BearSSL has had no release since 0.6: third_party/bearssl/ is a commit of
  * its master branch, the one THIRD-PARTY-NOTICES.txt names (make test
  * checks that the two agree) */
 #define BEARSSL_VERSION L"0.6+ git 7bea48e5 (2026-04-06)"
 
-enum { AB_SAMDISK, AB_FDRAW, AB_DIC, AB_BEARSSL, AB_CACERT, AB_VCRT, AB_DAT, AB_ROWS };
+enum { AB_SAMDISK, AB_FDRAW, AB_DIC, AB_BEARSSL, AB_CACERT, AB_DAT, AB_ROWS };
 
 /* the rows: name (a text id if 0), license (literal, or a text id), the
  * license file in licenses\ next to the exe */
@@ -42,7 +40,6 @@ static const struct { const wchar_t *name; int name_id; const wchar_t *lic; int 
     { L"DiscImageCreator", 0,             L"Apache 2.0", 0,                L"DiscImageCreator-LICENSE.txt" },
     { L"BearSSL",          0,             L"MIT",        0,                L"BearSSL-LICENSE.txt" },
     { NULL,                T_AB_CACERT,   L"MPL 2.0",    0,                L"MPL-2.0.txt" },
-    { NULL,                T_AB_VCRT,     NULL,          T_AB_LIC_MS,      NULL },
     { NULL,                T_AB_DAT,      NULL,          T_AB_LIC_REDUMP,  NULL },
 };
 
@@ -106,55 +103,6 @@ static void probe_fdraw(ab_row *r)
     put(r->where, MAX_PATH, L"\\\\.\\fdrawcmd");
 }
 
-/* a DLL's file version, through version.dll loaded here: it is not among
- * the DLLs the window links to. 0 if unknown */
-static int file_version(const wchar_t *path, wchar_t *out, int n)
-{
-    typedef DWORD (WINAPI *size_fn)(LPCWSTR, LPDWORD);
-    typedef BOOL (WINAPI *info_fn)(LPCWSTR, DWORD, DWORD, LPVOID);
-    typedef BOOL (WINAPI *query_fn)(LPCVOID, LPCWSTR, LPVOID *, PUINT);
-    HMODULE m = LoadLibraryW(L"version.dll");
-    size_fn size; info_fn info; query_fn query;
-    VS_FIXEDFILEINFO *fi; UINT len; DWORD dummy, k; void *buf; int ok = 0;
-    if (!m) return 0;
-    size = (size_fn)(void (*)(void))GetProcAddress(m, "GetFileVersionInfoSizeW");
-    info = (info_fn)(void (*)(void))GetProcAddress(m, "GetFileVersionInfoW");
-    query = (query_fn)(void (*)(void))GetProcAddress(m, "VerQueryValueW");
-    if (size && info && query && (k = size(path, &dummy)) > 0 && (buf = malloc(k)) != NULL) {
-        if (info(path, 0, k, buf) && query(buf, L"\\", (void **)&fi, &len) && len >= sizeof(*fi)) {
-            _snwprintf(out, n, L"%u.%u.%u.%u", HIWORD(fi->dwFileVersionMS), LOWORD(fi->dwFileVersionMS),
-                       HIWORD(fi->dwFileVersionLS), LOWORD(fi->dwFileVersionLS));
-            out[n - 1] = 0;
-            ok = 1;
-        }
-        free(buf);
-    }
-    FreeLibrary(m);
-    return ok;
-}
-
-/* the registry says which runtime the installer put; the Universal CRT is a
- * file of its own (on 7 and 8.1 it comes from Windows Update) */
-static void probe_vcrt(ab_row *r)
-{
-    HKEY k; wchar_t reg[64] = L"", ucrt[40] = L"", path[MAX_PATH];
-    DWORD type, len = sizeof(reg) - sizeof(wchar_t);
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, VCRT_KEY, 0, KEY_READ, &k) == ERROR_SUCCESS) {
-        if (RegQueryValueExW(k, L"Version", NULL, &type, (BYTE *)reg, &len) != ERROR_SUCCESS || type != REG_SZ)
-            reg[0] = 0;
-        RegCloseKey(k);
-    }
-    if (GetSystemDirectoryW(path, MAX_PATH - 16)) {
-        wcscat(path, L"\\ucrtbase.dll");
-        if (!file_version(path, ucrt, 40)) ucrt[0] = 0;
-        put(r->where, MAX_PATH, path);
-    }
-    if (!reg[0] && !ucrt[0]) { put(r->ver, 200, tr(T_AB_NOTINSTALLED)); return; }
-    _snwprintf(r->ver, 200, tr(T_AB_VCRT_VER), reg[0] == L'v' ? reg + 1 : reg[0] ? reg : L"?",
-               ucrt[0] ? ucrt : tr(T_AB_UCRT_MISSING));
-    r->ver[199] = 0;
-}
-
 static void probe_dat(ab_row *r)
 {
     char path[1100], date[40]; wchar_t d[40];
@@ -213,7 +161,6 @@ static DWORD WINAPI probe_worker(LPVOID p)
         probe_dic(job->t.dic, &r->row[AB_DIC]);
         probe_bearssl(&r->row[AB_BEARSSL]);
         probe_cacert(job->t.userini, &r->row[AB_CACERT]);
-        probe_vcrt(&r->row[AB_VCRT]);
         probe_dat(&r->row[AB_DAT]);
         /* the window may have been closed in the meantime */
         if (!PostMessageW(job->dlg, WM_APP_VERSIONS, 0, (LPARAM)r)) free(r);

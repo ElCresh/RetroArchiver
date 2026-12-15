@@ -1,11 +1,12 @@
-DiscImageCreator for Windows 2000 (w2k1) - NOTICE
+DiscImageCreator, MinGW static build (w2k2) - NOTICE
 
-RetroArchiver build for Windows 2000, w2k1
+RetroArchiver build for Windows 2000 and later (MinGW, static), w2k2
 
 This is an unofficial build of DiscImageCreator 20260101 by saramibreak
 (https://github.com/saramibreak/DiscImageCreator, Apache License 2.0), made
-for RetroArchiver so that DiscImageCreator runs on Windows 2000 SP4. It is
-compiled with MinGW-w64 (GCC 13.2.0, 32-bit, fully static) from the w2k branch
+for RetroArchiver: it runs on Windows 2000 SP4 and later without the Visual
+C++ runtime or XmlLite.dll. It is compiled with MinGW-w64 (GCC 13.2.0,
+32-bit, fully static) from the w2k branch
 of a fork of the original sources; the changes are listed in CHANGES.w2k.txt
 and the complete corresponding source is that branch. It is not supported by
 the author of DiscImageCreator: do not report problems with it to him. DiscImageCreator itself is

@@ -91,7 +91,7 @@
 #define M_FLP_NOTOOL "Cannot find %s: put it in the program folder or in the PATH, or give the full path of samdisk.exe."
 
 /* optical.c: why a read did not start, or why DiscImageCreator stopped */
-#define M_OPT_NODLL "%s does not start: the Visual C++ 2015-2019 x86 runtimes are missing (VCRUNTIME140.dll). On Windows XP install version 14.27 of the Visual C++ Redistributable."
+#define M_OPT_NODLL "%s does not start: a DLL it needs is missing. The official DiscImageCreator needs the Visual C++ 2015-2019 x86 runtime; the one the RetroArchiver setup installs does not: reinstall RetroArchiver, or choose that one in Settings."
 #define M_OPT_NOTOOL "Cannot find %s: put it in the same folder as the program or in the PATH, or give the full path of DiscImageCreator.exe."
 #define M_OPT_FAT32 "the folder is on a %s drive, which cannot hold files over 4 GB, and the image of this disc will be %lld MB: choose a folder on an NTFS drive"
 #define M_OPT_ANSI "the name of folder %s has characters that DiscImageCreator (an ANSI program) cannot read, and it has no 8.3 short name: choose an archive folder whose name has no foreign letters"
