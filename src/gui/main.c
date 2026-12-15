@@ -5322,7 +5322,7 @@ static int cd_reason(const char *s)
     static const int ids[] = {
         T_M_OPT_WRONG_DISC, T_M_OPT_STOPPED, T_M_OPT_DENIED, T_M_OPT_INCOMPLETE, T_M_OPT_FIRMWARE,
         T_M_OPT_OFFSET, T_M_OPT_RESETS_SF, T_M_OPT_WITH_RESETS, T_M_OPT_CANNOT_READ, T_M_OPT_MKDIR,
-        T_M_OPT_C2_SLOWER, T_M_OPT_C2_LOWEST
+        T_M_OPT_C2_SLOWER, T_M_OPT_C2_LOWEST, T_M_OPT_OUTPUT_FAILED
     };
     int id = lang_core_match(s);
     size_t i;

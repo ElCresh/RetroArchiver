@@ -496,7 +496,7 @@ static int process(run_ctx *r, meta_disk *d)
 {
     const session_cfg *c = r->cfg; const media_ops *m = c->media[d->kind];
     char base[96], name[128], path[1024], file[128], before[24], who[32];
-    int pass, rc, cmp = -1, bad = 0, limit = c->maxread, first = 0;
+    int pass, rc, cmp = -1, bad = 0, limit = c->maxread, first = 0, ran = 0;
 
     runner_clear();                         /* the user has just said Read */
     CP(before, d->status);
@@ -546,6 +546,7 @@ static int process(run_ctx *r, meta_disk *d)
         ev(r, EV_PHASE, d->n, "Read %d", d->nreads + 1);
         if (m->protection) m->protection(d->copy_protection ? d->copy_protection : c->box->copy_protection);
         rc = m->read(path, on_line, r);
+        ran = 1;
         if (rc == MEDIA_NOTOOL) {
             if (m->careful) m->careful(0);
             CP(d->status, before);
@@ -592,7 +593,8 @@ static int process(run_ctx *r, meta_disk *d)
         ev(r, EV_LINE, d->n, "%s was read only once: not verified by a comparison.", who);
     }
     label_from_disk(r, d, who);
-    protection_net(r, d, who);
+    /* protection_used is the last read's, maybe of another disk: only after one of this round */
+    if (ran) protection_net(r, d, who);
 
     if ((!strcmp(d->status, ST_CLEAN) || !strcmp(d->status, ST_REDUMP)) && !c->keepall)
         keep_master_only(r, d);

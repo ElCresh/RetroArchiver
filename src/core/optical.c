@@ -981,8 +981,12 @@ static void stop_message(char *p, size_t n, int code, const tee *t, const char *
     char last[320]; long long avail = optical_free_bytes(dir);
     if (t->last[0]) snprintf(last, sizeof(last), M_OPT_LAST_LINE, t->last);
     else last[0] = 0;
-    snprintf(p, n, M_OPT_STOPPED,
-             code, last, drive, dir, avail >= 0 ? avail / MB : -1LL);
+    /* the drive's part was over: the disc and the drive are not the cause,
+     * the destination is (seen on the PC: a network share) */
+    if (t->outphase)
+        snprintf(p, n, M_OPT_OUTPUT_FAILED, code, last, dir, avail >= 0 ? avail / MB : -1LL);
+    else
+        snprintf(p, n, M_OPT_STOPPED, code, last, drive, dir, avail >= 0 ? avail / MB : -1LL);
 }
 
 /* the drive's model from DIC's BASE_drive.txt, "ASUS DRW-08D6MT", with_rev
@@ -1187,7 +1191,7 @@ static void fail_text(char *p, size_t n, int dvd, int code, const tee *t, const 
                  t->c2_left, t->c2_cut ? t->c2_done : C2_REREAD, cur_speed);
     else if (t->firmware)
         snprintf(p, n, M_OPT_FIRMWARE, dvd ? "DVD" : "CD");
-    else if (code != 0)
+    else if (code != 0 || t->outphase)
         stop_message(p, n, code, t, out_dir);
     else
         snprintf(p, n, M_OPT_INCOMPLETE, missing);

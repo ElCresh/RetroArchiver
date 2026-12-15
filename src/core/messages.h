@@ -100,6 +100,7 @@
 #define M_OPT_MKDIR "Cannot create folder %s: check the destination drive."
 #define M_OPT_LAST_LINE " Last line: \"%.280s\"."
 #define M_OPT_STOPPED "DiscImageCreator stopped with error %d.%s Check that the disc is in drive %s: and clean, and the space in folder %s (%lld MB free), then try again."
+#define M_OPT_OUTPUT_FAILED "The disc was read in full, but DiscImageCreator failed with error %d while writing its files.%s Check the destination folder %s and its space (%lld MB free): if it is on a network share, read to a folder on a local drive, then try again."
 #define M_OPT_MODEL "model %s"
 #define M_OPT_MODEL_UNKNOWN "this drive's model (see the _drive.txt log of the read)"
 #define M_OPT_OFFSET "The drive's read offset is not set, and DiscImageCreator does not know this drive: look it up for %s in the AccurateRip or redump list and set [Optical] DriveOffset in RetroArchiver.ini (dskrun: --drive-offset), then read it again."

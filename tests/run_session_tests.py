@@ -996,6 +996,10 @@ ok("safety net: not after a failure while DIC writes its files",
    and "looking for copy protections" not in out and ">>> CD 1: read-failed" in out
    and "Insert CD 1 of 1" in out.split("read-failed")[1] and "copy_protection_scan" not in cd,
    out + json.dumps(cd))
+ok("failure while DIC writes its files: the disc was read, check the destination folder",
+   "The disc was read in full, but DiscImageCreator failed with error 1 while writing its files. "
+   "Last line: \"Creating bin (Track)" in out and "if it is on a network share" in out
+   and "Check that the disc is in drive" not in out, out)
 # the net turned the scan on, and DIC finds no protection to look for: the
 # disc follows the box again
 rc, out = run("Protezione rete inutile", 0, [], ["", ""], ["-C", "1", "-r"], tpl=None,
@@ -1013,6 +1017,23 @@ m = meta(bag("Protezione attiva inutile"))
 ok("protection on, nothing found: the box keeps its choice, nothing said",
    rc == 0 and dic_log() == ["cd sf offset none"] * 2 and m["box"]["copy_protection_scan"] == "on"
    and "follow the box's choice" not in out and "copy_protection_scan" not in m["media"][0], out)
+# the net turned the scan on and the /sf read fails, but DIC found no protection
+# to look for: back to the box's choice all the same
+rc, out = run("Protezione inutile fallita", 0, [], ["", "", "S"], ["-C", "1", "-r"], tpl=None,
+              dic=["FAIL", "NOPROT FAIL"], env_extra=disc_env(DISC_PLAIN))
+cd = meta(bag("Protezione inutile fallita"))["media"][0]
+ok("safety net: 'Protection can't be detected' on a failed /sf read, back to the box's choice",
+   dic_log() == ["cd nosf offset none", "cd sf offset none"]
+   and "its next reads follow the box's choice (auto) again" in out and "copy_protection_scan" not in cd,
+   out + json.dumps(cd))
+# resets with /sf and nothing found: the resets win, the disc is read without the scan
+rc, out = run("Protezione inutile reset", 0, [], ["", ""], ["-C", "1", "-r"], tpl=None,
+              dic=["RESETS2 NOPROT FAIL", "cd_good", "cd_good"], env_extra=disc_env(DISC_SAFEDISC))
+cd = meta(bag("Protezione inutile reset"))["media"][0]
+ok("resets with /sf and no protection found: off, as for the resets",
+   dic_log() == ["cd sf offset none", "cd nosf offset none", "cd nosf offset none"]
+   and "reading it again without it" in out and "follow the box's choice" not in out
+   and cd["status"] == "clean" and cd.get("copy_protection_scan") == "off", out + json.dumps(cd))
 
 # the drive resets itself with /sf (seen on the PC: UNIT_ATTENTION, timeouts): the read is
 # stopped after 3 resets and the CD read again without the scan
@@ -1103,6 +1124,24 @@ ok("no lead-in at LBA -2, without DIC saying so: read again with data, clean",
    rc == 0 and dic_log() == ["cd nosf offset none", "data 0-300 nosf offset none"]
    and cd["status"] == "clean" and (cd.get("disc") or {}).get("read_method") == "dic-data",
    json.dumps(cd) + out)
+# the data command reads the whole disc and fails writing its files: no /sf after it
+rc, out = run("CD dati uscita", 0, [], ["", "S"], ["-C", "1", "-r"], tpl=None,
+              dic=["LEADIN data_good", "OUTFAIL"], env_extra=disc_env(DISC_PLAIN))
+cd = meta(bag("CD dati uscita"))["media"][0]
+ok("data read failing while DIC writes its files: no copy protection scan, the destination named",
+   dic_log() == ["cd nosf offset none", "data 0-300 nosf offset none"]
+   and "looks for protections" not in out and "The disc was read in full" in out
+   and "copy_protection_scan" not in cd, out + json.dumps(cd))
+# the data command: the net turns /sf on, DIC finds no protection, back to the box's choice
+rc, out = run("CD dati protezione inutile", 0, [], ["", ""], ["-C", "1", "-r"], tpl=None,
+              dic=["LEADIN data_good", "FAIL", "LEADIN data_good", "NOPROT data_good"],
+              env_extra=disc_env(DISC_PLAIN))
+cd = meta(bag("CD dati protezione inutile"))["media"][0]
+ok("data read with /sf and no protection found: back to the box's choice",
+   dic_log() == ["cd nosf offset none", "data 0-300 nosf offset none",
+                 "cd sf offset none", "data 0-300 sf offset none"]
+   and "looks for protections" in out and "its next reads follow the box's choice (auto) again" in out
+   and cd["status"] == "clean" and "copy_protection_scan" not in cd, out + json.dumps(cd))
 
 # a mixed CD: no data command, the reason is said
 rc, out = run("CD misto senza lead-in", 0, [], [""], ["-C", "1"], tpl=None, dic=["LEADIN cd_good"],
