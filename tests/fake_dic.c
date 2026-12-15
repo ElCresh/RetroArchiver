@@ -15,7 +15,10 @@
  *                     C2SLOW (the same, 20 slow rereads that gain little) or
  *                     SLOW folder (5 seconds first) or EXITn folder
  *                     (complete read but exit code n), RESETSn folder (n
- *                     drive resets first, then the folder or FAIL), LEADIN
+ *                     drive resets first, then the folder or FAIL),
+ *                     NOPROT folder (with /sf, "Protection can't be
+ *                     detected" first), OUTFAIL (the disc read, then a
+ *                     failure while writing the files), LEADIN
  *                     [folder] (a drive that cannot read the lead-in: the read
  *                     fails, leaving the folder's _disc.txt with its TOC),
  *                     LEADIN2 [folder] (the same, stopping at LBA -2
@@ -267,6 +270,25 @@ static int dump(int kind, const char *file, int sf)
         }
         if (sf && n >= 3) { printf("fake_dic: still resetting\n"); fflush(stdout); sleep5(); sleep5(); }
         what = sp ? sp + 1 : (dvd ? "dvd_good" : "cd_good");
+    }
+    /* "NOPROT cd_good": with /sf, DIC scans the executables and finds no
+     * protection to look for (CD TNSB0005 on the PC), then reads the folder */
+    if (!strncmp(what, "NOPROT", 6)) {
+        const char *sp = strchr(what, ' ');
+        if (sf)
+            printf("Checking Pregap sync, msf, mode (LBA)  -1151\n"
+                   "Checking EXE    9 WTSALPHA.EXE: File Version 1.10\nChecking EXE   17\n"
+                   "[INFO] Protection can't be detected. /sf, /ss is ignored.\n");
+        what = sp ? sp + 1 : (dvd ? "dvd_good" : "cd_good");
+    }
+    /* the whole disc read, then DIC fails writing its files (CD TNSB0005 on
+     * the PC, the folder on a network share): no .cue, no .dat */
+    if (!strcmp(what, "OUTFAIL")) {
+        printf("Creating (Lead-in)(Track 0).scm & .sub, (Track 1)(-LBA).scm & .sub (LBA)    -8101/  -10000\n"
+               "Set OpCode: 0xd8, SubCode: 8(Raw)\nNo C2 errors\nCopying .scm to .img\n"
+               "Exec \"EccEdc.exe\" check Sub \"%s.img\"\n[NO ERROR] User data vs. ecc/edc match all\n"
+               "Creating bin (Track)  1/ 1Failed to read: read size 715539552 [F:CreateBin][L:2078]\n", base);
+        return 1;
     }
     if (!strcmp(what, "FAIL")) {
         printf("LBA[000000, 0000000]: [F:ReadCDForCheckingReadInOut][L:1022]\n"

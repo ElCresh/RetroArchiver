@@ -330,6 +330,8 @@ typedef struct {
     int stopped;        /* stopped by RetroArchiver after RESET_STOP of them, with /sf */
     char last[300];     /* the last meaningful line: it goes into the error message */
     int leadin;         /* the drive cannot read the lead-in (1, LBA -1) or the lead-out (2) */
+    int outphase;       /* the disc was read to the end: DIC is making its files (see tee_line) */
+    int noprot;         /* with /sf: "Protection can't be detected. /sf, /ss is ignored." */
 } tee;
 
 /* DIC housekeeping lines that do not explain an error; our build for
@@ -407,6 +409,20 @@ static void tee_line(void *c, const char *line)
         if (strstr(line, "UNIT_ATTENTION")) t->unit_att++;
         if (t->sf && t->unit_att >= RESET_STOP && !t->stopped) { t->stopped = 1; runner_cancel(); }
     }
+    /* The read reached DIC's output phase: the C2 verdict comes after the
+     * last sector ("No C2 errors", "Correction complete (c2)"), then DIC
+     * works on its own files ("Copying .scm to .img", the EccEdc check,
+     * "Creating bin (Track)  1/ 1"). A failure from here on is a file, a
+     * share or a full disk (seen on the PC: "Failed to read: read size
+     * 715539552 [F:CreateBin]" with the folder on a network share), never
+     * the disc's protection. A sign that the drive's part is over is
+     * sturdier than a list of the errors the output phase can print */
+    if (strstr(line, "No C2 errors") || strstr(line, "No unintentional C2 errors") ||
+        strstr(line, "Correction complete (c2)") || strstr(line, "Copying .scm to .img") ||
+        strstr(line, "EccEdc") || strstr(line, "Creating bin (Track)")) t->outphase = 1;
+    /* seen on the PC after a 40-minute /sf scan of the executables: DIC
+     * found nothing to look for and read the disc as it would without it */
+    if (strstr(line, "Protection can't be detected")) t->noprot = 1;
     if (!optical_dic_noise(line)) str_copy(t->last, sizeof(t->last), line);
     /* "Remains 3 c2 error. Rereading times: 20/ 20" is also a result */
     if (t->f && (!optical_progress(line, NULL, NULL) || strstr(line, "error"))) fprintf(t->f, "%s\n", line);
@@ -1345,6 +1361,8 @@ static int read_data(const char *out_dir, const char *base, const char *arg, int
     if (con) fclose(con);
     prot_used = t.resets ? (t.sf ? 2 : -1) : sf;
     if (t.wrong || t.denied || t.firmware || t.c2_left || (t.ask_offset && !offset[0])) prot_used = -1;
+    if (!have && t.outphase) prot_used = -1;
+    if (t.sf && t.noprot && !t.resets) prot_used = 3;
     if (!have) {
         if (t.c2_left) slow_down(base); else slowed_to = 0;
         fail_text(p, sizeof(p), 0, code, &t, out_dir, base, name);
@@ -1441,6 +1459,7 @@ static int read_media(int dvd, const char *out_dir, runner_line_fn on_line, void
     /* the drive was reset during the read: with /sf the scan is the cause
      * (read it again without), without /sf the scan is not the remedy */
     if (t.resets) prot_used = t.sf ? 2 : -1;
+    else if (t.sf && t.noprot) prot_used = 3;
     if (have) {
         if (code != 0) {
             snprintf(p, sizeof(p), "DiscImageCreator exited with error %d, but the read is complete: "
@@ -1449,7 +1468,8 @@ static int read_media(int dvd, const char *out_dir, runner_line_fn on_line, void
         }
         return 0;
     }
-    if (t.wrong || t.denied || t.firmware || t.c2_left || t.leadin || (t.ask_offset && !offset[0]))
+    if (prot_used != 3 && (t.wrong || t.denied || t.firmware || t.c2_left || t.leadin || t.outphase ||
+                           (t.ask_offset && !offset[0])))
         prot_used = -1;    /* /sf would not help */
     if (t.leadin && !dvd && !t.stopped && !(t.ask_offset && !offset[0])) {
         /* the TOC DIC read before stopping is the full one (sessions too) */

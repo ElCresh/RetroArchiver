@@ -70,7 +70,9 @@ signature file of a known protection (SafeDisc, SecuROM, LaserLock,
 CD-Cops: the list is `protection-signatures.txt` next to the program,
 from the names BinaryObjectScanner checks); *On* and *Off* force it
 (`dskrun --copy-protection=auto|on|off`). A read made without it that
-fails or has errors is offered again with the scan on. If with the scan
+fails or has errors is offered again with the scan on (not when it fails
+after the whole disc was read, while writing the files); if DiscImageCreator
+then finds no protection to look for, the disc follows the box again. If with the scan
 the drive keeps resetting itself (UNIT_ATTENTION, timeouts), the read is
 stopped at the third reset and offered again without it.
 

@@ -55,8 +55,11 @@ typedef struct {
     /* after a read, also a failed one: 1 made with the protection scan, 0
      * without; -1 it failed for a reason the scan cannot change (the drive's
      * offset is not set, a disc of another type, no access, a drive that
-     * resets itself); 2 made with it, and the drive reset itself: the scan
-     * is the cause, to read again without */
+     * resets itself, a failure after the whole disc was read, while the
+     * program was writing its files); 2 made with it, and the drive reset
+     * itself: the scan is the cause, to read again without; 3 made with it,
+     * and the program found no protection to look for (DIC: "Protection
+     * can't be detected"), whatever the outcome: the scan is no use there */
     int (*protection_used)(void);
     /* what tells two reads of the same medium apart: the fingerprint to
      * compare them by (the image of a floppy, only the tracks of a CD: its

@@ -986,6 +986,33 @@ rc, out = run("Protezione rete spenta", 0, [], ["", "S"], ["-C", "1", "-r", "--c
 ok("safety net: not with the scan chosen off",
    dic_log() == ["cd nosf offset none"] and "looks for protections" not in out
    and "Insert CD 1 of 1" in out.split("read-failed")[1], out)
+# the whole disc read, then DIC fails writing its files (CD TNSB0005 on the PC,
+# the folder on a network share): a protection cannot be the cause, no /sf
+rc, out = run("Protezione uscita", 0, [], ["", "S"], ["-C", "1", "-r"], tpl=None,
+              dic=["OUTFAIL"], env_extra=disc_env(DISC_PLAIN))
+cd = meta(bag("Protezione uscita"))["media"][0]
+ok("safety net: not after a failure while DIC writes its files",
+   dic_log() == ["cd nosf offset none"] and "looks for protections" not in out
+   and "looking for copy protections" not in out and ">>> CD 1: read-failed" in out
+   and "Insert CD 1 of 1" in out.split("read-failed")[1] and "copy_protection_scan" not in cd,
+   out + json.dumps(cd))
+# the net turned the scan on, and DIC finds no protection to look for: the
+# disc follows the box again
+rc, out = run("Protezione rete inutile", 0, [], ["", ""], ["-C", "1", "-r"], tpl=None,
+              dic=["FAIL", "NOPROT cd_good", "NOPROT cd_good"], env_extra=disc_env(DISC_PLAIN))
+cd = meta(bag("Protezione rete inutile"))["media"][0]
+ok("safety net: 'Protection can't be detected' takes the disc's scan back to the box's choice",
+   rc == 0 and dic_log() == ["cd nosf offset none", "cd sf offset none", "cd sf offset none"]
+   and "found no copy protection to look for on CD 1: its next reads follow the box's choice (auto)" in out
+   and cd["status"] == "clean" and "copy_protection_scan" not in cd
+   and cd["disc"]["copy_protection_scan"]["used"] == 1, out + json.dumps(cd))
+# the scan chosen on for the box is the user's: it stays
+rc, out = run("Protezione attiva inutile", 0, [], [""], ["-C", "1", "--copy-protection=on"], tpl=None,
+              dic=["NOPROT cd_good", "NOPROT cd_good"], env_extra=disc_env(DISC_PLAIN))
+m = meta(bag("Protezione attiva inutile"))
+ok("protection on, nothing found: the box keeps its choice, nothing said",
+   rc == 0 and dic_log() == ["cd sf offset none"] * 2 and m["box"]["copy_protection_scan"] == "on"
+   and "follow the box's choice" not in out and "copy_protection_scan" not in m["media"][0], out)
 
 # the drive resets itself with /sf (seen on the PC: UNIT_ATTENTION, timeouts): the read is
 # stopped after 3 resets and the CD read again without the scan

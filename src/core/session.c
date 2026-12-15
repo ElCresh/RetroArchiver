@@ -454,14 +454,28 @@ static void keep_failed(run_ctx *r, const meta_disk *d, const char *file, const 
  *   UNIT_ATTENTION, timeouts, a minute's wait each): the scan is the cause,
  *   the disc is read again without it.
  * The choice stays on the disk from then on. A read without the scan where
- * the drive reset itself gets nothing: the scan would make it worse */
+ * the drive reset itself gets nothing: the scan would make it worse; nor
+ * does one that failed after the whole disc was read (protection_used -1).
+ * A read with the scan, whatever its outcome, where the program found no
+ * protection to look for, takes back an "on" of the net: the box decides
+ * again. An "on" of the box is the user's and stays */
 static void protection_net(run_ctx *r, meta_disk *d, const char *who)
 {
     const media_ops *m = r->cfg->media[d->kind];
     int failed = !strcmp(d->status, ST_FAILED), used;
     if (!m->protection || !m->protection_used) return;
-    if (!failed && strcmp(d->status, ST_ERRORS)) return;
     used = m->protection_used();
+    if (used == 3) {
+        /* the disk's "on" comes only from the net (meta_disk.copy_protection) */
+        if (d->copy_protection == META_PROT_ON && r->cfg->box->copy_protection != META_PROT_ON) {
+            d->copy_protection = META_PROT_AUTO;
+            ev(r, EV_LINE, d->n, "DiscImageCreator found no copy protection to look for on %s: its next "
+                                 "reads follow the box's choice (%s) again.",
+               who, meta_prot_key(r->cfg->box->copy_protection));
+        }
+        return;
+    }
+    if (!failed && strcmp(d->status, ST_ERRORS)) return;
     if (used == 2 && d->copy_protection != META_PROT_OFF) {
         d->copy_protection = META_PROT_OFF;
         r->prot_retry = d->n;
