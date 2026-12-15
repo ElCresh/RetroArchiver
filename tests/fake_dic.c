@@ -18,7 +18,8 @@
  *                     drive resets first, then the folder or FAIL),
  *                     NOPROT folder (with /sf, "Protection can't be
  *                     detected" first), OUTFAIL (the disc read, then a
- *                     failure while writing the files), LEADIN
+ *                     failure while writing the files), NOECC folder
+ *                     (EccEdc does not start: no result on screen), LEADIN
  *                     [folder] (a drive that cannot read the lead-in: the read
  *                     fails, leaving the folder's _disc.txt with its TOC),
  *                     LEADIN2 [folder] (the same, stopping at LBA -2
@@ -158,6 +159,10 @@ static int copy_dir(const char *src_dir, const char *dir, const char *base)
     return bad ? -1 : 0;
 }
 
+/* NOECC: EccEdc cannot start (Windows 2000 with the official one): after
+ * DIC's "Exec ..." line cmd says "Accesso negato." and there is no result */
+static int noecc;
+
 /* console.txt: the progress lines ("... 120/ 420") rewrite the same
  * line. FAKE_DIC_PACE=ms: a pause after each line, to see the window
  * during a read (screenshots on the VM) */
@@ -171,6 +176,12 @@ static void replay(const char *src_dir, const char *base)
     while (fgets(line, sizeof(line), f)) {
         line[strcspn(line, "\r\n")] = 0;
         rename_to(line, base, fixed, sizeof(fixed));
+        if (noecc && (strstr(fixed, "Checking sectors") || strstr(fixed, "[NO ERROR]") ||
+                      strstr(fixed, "[ERROR] Number of sector") || strstr(fixed, "Total errors"))) continue;
+        if (noecc && strstr(fixed, "Exec ") && strstr(fixed, "EccEdc")) {
+            printf("%s\nAccesso negato.\n", fixed);
+            continue;
+        }
         k = strlen(fixed);
         printf("%s%s", fixed, k && fixed[k - 1] >= '0' && fixed[k - 1] <= '9' &&
                               (strchr(fixed, '/') || strstr(fixed, "(LBA)")) ? "\r" : "\n");
@@ -279,6 +290,13 @@ static int dump(int kind, const char *file, int sf)
             printf("Checking Pregap sync, msf, mode (LBA)  -1151\n"
                    "Checking EXE    9 WTSALPHA.EXE: File Version 1.10\nChecking EXE   17\n"
                    "[INFO] Protection can't be detected. /sf, /ss is ignored.\n");
+        what = sp ? sp + 1 : (dvd ? "dvd_good" : "cd_good");
+    }
+    /* "NOECC data_good": the read, but EccEdc does not run (the folder's
+     * EccEdc log stays: a log file alone must not count as a check) */
+    if (!strncmp(what, "NOECC", 5)) {
+        const char *sp = strchr(what, ' ');
+        noecc = 1;
         what = sp ? sp + 1 : (dvd ? "dvd_good" : "cd_good");
     }
     /* the whole disc read, then DIC fails writing its files (CD TNSB0005 on

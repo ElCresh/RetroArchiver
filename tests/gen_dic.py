@@ -236,6 +236,12 @@ def write(d, name, data):
         f.write(data)
 
 
+def edc_result(errors):
+    """the line EccEdc prints when it has checked the sectors"""
+    return ("[NO ERROR] User data vs. ecc/edc match all" if not errors else
+            "[ERROR] Number of sector(s) where user data doesn't match the expected ECC/EDC: %d" % errors)
+
+
 def cd_variant(name, iso_raw, aud, c2=0, protection="", c2_mode="", no_tracks=False):
     """c2_mode: "fixed" (C2 errors fixed on rereads), "nodrive" (the
     drive does not report C2: DIC drops /c2); no_tracks: the .dat does not
@@ -294,7 +300,9 @@ def cd_variant(name, iso_raw, aud, c2=0, protection="", c2_mode="", no_tracks=Fa
                 "Done. See _c2Error.txt"]
     else:
         con += ["No C2 errors"]
-    con += ["Exec \"EccEdc.exe\" check \"DISC.img\"", "Checking sectors: %6d/%6d" % (total, total)]
+    # EccEdc's result, also on screen: without it EDC/ECC was not checked
+    con += ["Exec \"EccEdc.exe\" check \"DISC.img\"", "Checking sectors: %6d/%6d" % (total, total),
+            edc_result(c2)]
     if protection:
         con += ["Detected protection [%s]" % protection]
     con += ["EndTime: 2026-10-16T21:31:02+0200"]
@@ -338,7 +346,7 @@ def data_variant(name, iso_raw, edc=0):
     con += ["Creating .bin from 0 to %d (LBA) %6d" % (n, k) for k in range(0, n, 60)] + \
            ["Creating .bin from 0 to %d (LBA) %6d" % (n, n - 1)]
     con += ["No C2 errors", "Exec \"EccEdc.exe\" check \"DISC.bin\"", "Checking sectors: %6d/%6d" % (n, n),
-            "EndTime: 2026-10-18T10:04:00+0200"]
+            edc_result(edc), "EndTime: 2026-10-18T10:04:00+0200"]
     write(d, "console.txt", "\n".join(con) + "\n")
 
 

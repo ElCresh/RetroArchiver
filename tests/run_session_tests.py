@@ -1142,6 +1142,24 @@ ok("data read with /sf and no protection found: back to the box's choice",
                  "cd sf offset none", "data 0-300 sf offset none"]
    and "looks for protections" in out and "its next reads follow the box's choice (auto) again" in out
    and cd["status"] == "clean" and "copy_protection_scan" not in cd, out + json.dumps(cd))
+# EccEdc does not start (Windows 2000 with the official one, 2026-12-15: "Accesso
+# negato." after DIC's Exec line, no result): EDC/ECC is not checked, even with an
+# EccEdc log in the folder, so one data read is not enough
+rc, out = run("CD dati senza EccEdc", 0, [], [""], ["-C", "1"], tpl=None,
+              dic=["LEADIN data_good", "NOECC data_good", "data_good"], env_extra=disc_env(DISC_PLAIN))
+b = bag("CD dati senza EccEdc")
+cd = meta(b)["media"][0]
+with open(os.path.join(b, "data", "CD01.diff.txt"), encoding="utf-8") as f:
+    report = f.read()
+ok("EccEdc did not run: the log says so and to reinstall, a second read is made",
+   rc == 0 and dic_log() == ["cd nosf offset none", "data 0-300 nosf offset none", "data 0-300 nosf offset none"]
+   and "EDC/ECC not checked: DiscImageCreator launched EccEdc, but it did not run" in out
+   and "Reinstall RetroArchiver" in out and "--- CD 1: Read 2 ---" in out
+   and cd["compare"]["verdict"] == "identical" and cd["compare"]["agree"] == 2,
+   out + json.dumps(cd))
+ok("EccEdc did not run: the report says not checked, the metadata null",
+   "sectors with bad EDC/ECC not checked" in report and "EccEdc, but it did not run" in report
+   and cd["disc"].get("edc_errors", 0) is None, report + json.dumps(cd.get("disc")))
 
 # a mixed CD: no data command, the reason is said
 rc, out = run("CD misto senza lead-in", 0, [], [""], ["-C", "1"], tpl=None, dic=["LEADIN cd_good"],

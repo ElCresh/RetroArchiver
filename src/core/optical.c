@@ -315,6 +315,16 @@ int optical_progress(const char *line, long *done, long *total)
 
 /* ---- DIC output: on screen and in the read's log ---- */
 
+/* the line EccEdc prints when it has checked the sectors: "[NO ERROR] User
+ * data vs. ecc/edc match all", "[ERROR] Number of sector(s) where ...",
+ * "Total errors: N". Without it EccEdc did not run, even if DIC launched it
+ * (Windows 2000, 2026-12-15: "Accesso negato." after the Exec line) */
+static int edc_result_line(const char *line)
+{
+    return strstr(line, "[NO ERROR] User data vs. ecc/edc") || strstr(line, "[ERROR] Number of sector") ||
+           strstr(line, "Total errors:");
+}
+
 typedef struct {
     FILE *f; runner_line_fn fn; void *ctx;
     int wrong;          /* "Wrong command. The disc isn't CD" */
@@ -333,6 +343,8 @@ typedef struct {
     int leadin;         /* the drive cannot read the lead-in (1, LBA -1) or the lead-out (2) */
     int outphase;       /* the disc was read to the end: DIC is making its files (see tee_line) */
     int noprot;         /* with /sf: "Protection can't be detected. /sf, /ss is ignored." */
+    int edc_ran;        /* DIC launched EccEdc */
+    int edc_seen;       /* and EccEdc printed its result */
 } tee;
 
 /* DIC housekeeping lines that do not explain an error; our build for
@@ -424,6 +436,8 @@ static void tee_line(void *c, const char *line)
     /* seen on the PC after a 40-minute /sf scan of the executables: DIC
      * found nothing to look for and read the disc as it would without it */
     if (strstr(line, "Protection can't be detected")) t->noprot = 1;
+    if (strstr(line, "Exec ") && strstr(line, "EccEdc")) t->edc_ran = 1;
+    if (edc_result_line(line)) t->edc_seen = 1;
     if (!optical_dic_noise(line)) str_copy(t->last, sizeof(t->last), line);
     /* "Remains 3 c2 error. Rereading times: 20/ 20" is also a result */
     if (t->f && (!optical_progress(line, NULL, NULL) || strstr(line, "error"))) fprintf(t->f, "%s\n", line);
@@ -1380,6 +1394,7 @@ static int read_data(const char *out_dir, const char *base, const char *arg, int
                                "keeping it, the verification will tell whether it is good.", code);
         say(on_line, ctx, p);
     }
+    if (t.edc_ran && !t.edc_seen) say(on_line, ctx, M_OPT_EDC_UNCHECKED);
     return write_cue_dat(out_dir, base, bin, on_line, ctx);
 }
 
@@ -1472,6 +1487,7 @@ static int read_media(int dvd, const char *out_dir, runner_line_fn on_line, void
                                    "keeping it, the verification will tell whether it is good.", code);
             say(on_line, ctx, p);
         }
+        if (t.edc_ran && !t.edc_seen) say(on_line, ctx, M_OPT_EDC_UNCHECKED);
         return 0;
     }
     if (prot_used != 3 && (t.wrong || t.denied || t.firmware || t.c2_left || t.leadin || t.outphase ||
@@ -1529,6 +1545,8 @@ typedef struct {
     int c2, edc, readerr;           /* -1: unknown */
     int no_c2;                      /* the drive does not report C2 errors: DIC dropped /c2 */
     int dic_exit;                   /* DIC exited with an error but the read is complete (0 = no) */
+    int edc_ran;                    /* DIC launched EccEdc ("Exec ... EccEdc"): 0 not, 1 yes */
+    int edc_seen;                   /* EccEdc's result is on DIC's screen */
     char protection[160];
     char tool[64], command[300], drive[120];
     int prot_scan;                  /* read with /sf: 1, 0, -1 not recorded (older reads, DVD) */
@@ -1643,6 +1661,9 @@ static void scan_logs(const char *dir, dump *d)
             else if ((q = strstr(line, "Remains ")) && strstr(q, "c2 error")) d->c2 = last_number(q + 8);
             /* "[WARNING] This drive doesn't support reporting C2 error. Disabled /c2" */
             if (strstr(line, "doesn't support reporting C2 error")) d->no_c2 = 1;
+            if (strstr(line, "Exec ") && strstr(line, "EccEdc")) d->edc_ran = 1;
+            if (edc_result_line(line)) d->edc_seen = 1;
+            if (strstr(line, "[NO ERROR] User data vs. ecc/edc") && d->edc < 0) d->edc = 0;
             if ((q = strstr(line, EXIT_MARK)) != NULL) d->dic_exit = atoi(q + strlen(EXIT_MARK));
             else if ((q = strstr(line, EXIT_MARK_261017)) != NULL) d->dic_exit = atoi(q + strlen(EXIT_MARK_261017));
             /* "Detected protection [SafeDisc]", "Detected a protected [x]. LBA..." */
@@ -1749,6 +1770,10 @@ static int load_dump(const char *dir, dump *d, strbuf *why)
     scan_logs(dir, d);
     e.d = d; e.dir = dir;
     u8_listdir(dir, find_edc, &e);
+    /* known only from a result EccEdc printed in this read: a log file alone
+     * may be an old one, and on Windows 2000 a check that never ran left
+     * "sectors with bad EDC/ECC 0" where a later check found hundreds */
+    if (!d->edc_seen) d->edc = -1;
     u8_listdir(dir, find_cmd, &e);
     return 0;
 }
@@ -1929,9 +1954,13 @@ static void describe(strbuf *o, const char *what, const dump *d)
     for (i = 0; i < d->n; i++)
         sb_printf(o, "    %-11s %10lld bytes  crc %s  sha1 %s  %s\n", d->t[i].mode[0] ? d->t[i].mode : what,
                   d->t[i].size, d->t[i].crc, d->t[i].sha1, d->t[i].name);
-    if (d->c2 >= 0 || d->edc >= 0 || d->readerr >= 0)
-        sb_printf(o, "    errors: unresolved C2 %d, sectors with bad EDC/ECC %d, unreadable sectors %d\n",
-                  d->c2 > 0 ? d->c2 : 0, d->edc > 0 ? d->edc : 0, d->readerr > 0 ? d->readerr : 0);
+    if (d->c2 >= 0 || d->edc >= 0 || d->readerr >= 0) {
+        char edc[16];
+        if (d->edc >= 0) snprintf(edc, sizeof(edc), "%d", d->edc); else str_copy(edc, sizeof(edc), "not checked");
+        sb_printf(o, "    errors: unresolved C2 %d, sectors with bad EDC/ECC %s, unreadable sectors %d\n",
+                  d->c2 > 0 ? d->c2 : 0, edc, d->readerr > 0 ? d->readerr : 0);
+    }
+    if (d->edc_ran && !d->edc_seen) sb_printf(o, "    %s\n", M_OPT_EDC_UNCHECKED);
     if (d->protection[0]) sb_printf(o, "    protection detected by DiscImageCreator: %s\n", d->protection);
     if (d->no_c2) sb_puts(o, "    C2 check not available on this drive: C2 errors were not looked for\n");
     if (d->dic_exit) sb_printf(o, "    DiscImageCreator exited with error %d, but the read is complete\n", d->dic_exit);
