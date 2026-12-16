@@ -1,9 +1,8 @@
 /* The About window: RetroArchiver's version, its page and its license,
  * and the third-party programs with the version found on this PC. The
  * versions are asked in a thread (SAMdisk and DiscImageCreator are run,
- * fdrawcmd.sys answers an IOCTL, the Visual C++ runtime is in the registry
- * and in its files), which posts them to the window: the window opens at
- * once. "Copy info" puts all of it on the clipboard as plain text, for a
+ * fdrawcmd.sys answers an IOCTL), which posts them to the window: the
+ * window opens at once. "Copy info" puts all of it on the clipboard as plain text, for a
  * bug report. */
 #include "gui/dialogs.h"
 #include "gui/resource.h"

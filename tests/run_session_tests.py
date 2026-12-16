@@ -1000,6 +1000,13 @@ ok("failure while DIC writes its files: the disc was read, check the destination
    "The disc was read in full, but DiscImageCreator failed with error 1 while writing its files. "
    "Last line: \"Creating bin (Track)" in out and "if it is on a network share" in out
    and "Check that the disc is in drive" not in out, out)
+# the same failure, but DIC exits with 0: no "error 0" in the message
+rc, out = run("Uscita senza codice", 0, [], ["", "S"], ["-C", "1", "-r"], tpl=None,
+              dic=["OUTFAIL0"], env_extra=disc_env(DISC_PLAIN))
+ok("failure while DIC writes its files, exit code 0: no error code in the message",
+   dic_log() == ["cd nosf offset none"] and "The disc was read in full, but DiscImageCreator did not finish writing its files. "
+   "Last line: \"Creating bin (Track)" in out and "error 0" not in out
+   and ">>> CD 1: read-failed" in out, out)
 # the net turned the scan on, and DIC finds no protection to look for: the
 # disc follows the box again
 rc, out = run("Protezione rete inutile", 0, [], ["", ""], ["-C", "1", "-r"], tpl=None,
@@ -1161,6 +1168,19 @@ ok("EccEdc did not run: the report says not checked, the metadata null",
    "sectors with bad EDC/ECC not checked" in report and "EccEdc, but it did not run" in report
    and cd["disc"].get("edc_errors", 0) is None, report + json.dumps(cd.get("disc")))
 
+# the same on the cd command (read_media): the log says so, the report and
+# the metadata do not count the EccEdc log left in the folder
+rc, out = run("CD senza EccEdc", 0, [], [""], ["-C", "1"], tpl=None,
+              dic=["NOECC cd_good", "cd_good"], env_extra=disc_env(DISC_PLAIN))
+b = bag("CD senza EccEdc")
+cd = meta(b)["media"][0]
+with open(os.path.join(b, "data", "CD01.diff.txt"), encoding="utf-8") as f:
+    report = f.read()
+ok("EccEdc did not run on a cd read: the log says so, the report and the metadata too",
+   rc == 0 and dic_log()[0] == "cd nosf offset none"
+   and "EDC/ECC not checked: DiscImageCreator launched EccEdc, but it did not run" in out
+   and "--- CD 1: Read 2 ---" in out and "sectors with bad EDC/ECC not checked" in report
+   and "EccEdc, but it did not run" in report, out + report + json.dumps(cd))
 # a mixed CD: no data command, the reason is said
 rc, out = run("CD misto senza lead-in", 0, [], [""], ["-C", "1"], tpl=None, dic=["LEADIN cd_good"],
               env_extra=disc_env(DISC_PLAIN))

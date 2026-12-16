@@ -20,8 +20,9 @@ that program in the "tools" folder.
 
 RetroArchiver itself
 --------------------
-License: to be decided by the author. The third-party licenses below
-apply to the third-party programs only.
+License: GNU General Public License version 3 or later
+(GPL-3.0-or-later), see LICENSE.txt next to RetroArchiver.exe. The
+third-party licenses below apply to the third-party programs only.
 
 
 1. SAMdisk 3.8.12
@@ -142,7 +143,8 @@ Website:  https://github.com/ElCresh/EccEdc, branch w2k (the complete
           source of this build); release 20250115-w2k1. The original:
           https://github.com/saramibreak/EccEdc
 License:  GNU General Public License version 3 or later; the license
-          text is installed in tools\DIC\EccEdc-w2k\LICENSE. The
+          text is installed in licenses\EccEdc-LICENSE.txt and in
+          tools\DIC\EccEdc-w2k\LICENSE. The
           executable also contains the GCC runtime (GPL 3 with the GCC
           Runtime Library Exception) and the mingw-w64 runtime: the list
           and their license texts are in its NOTICE file, see

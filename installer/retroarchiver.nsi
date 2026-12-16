@@ -545,6 +545,9 @@ Section "RetroArchiver" SEC_RA
   ; BearSSL is compiled into RetroArchiver.exe, so it is not in
   ; third-party.txt: its licence comes straight from the repo
   File "${TEXTS}/BearSSL-LICENSE.txt"
+  ; EccEdc's GPL text next to its NOTICE (EccEdc-w2k-NOTICE.txt), which
+  ; points to "the file LICENSE next to this one"
+  File "${TEXTS}/EccEdc-LICENSE.txt"
   SetOutPath "$INSTDIR"
   File "${TEXTS}/LICENSE.txt"             ; RetroArchiver's own, opened by Help > About
   Call WriteIni

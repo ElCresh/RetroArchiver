@@ -76,6 +76,23 @@ static void quote(strbuf *cmd, const char *a)
     sb_puts(cmd, "\"");
 }
 
+/* no system error box for the programs we start: a child inherits the error
+ * mode (we never pass CREATE_DEFAULT_ERROR_MODE), and with these flags the
+ * loader does not stop on "a DLL is missing" waiting for a click, the
+ * process exits with 0xC0000135 (128 on Windows 2000). DiscImageCreator runs
+ * EccEdc and DVDAuth with system(): DVDAuth of the official package needs
+ * the Visual C++ runtime, which the setup no longer installs. The mode is
+ * set once and never restored: SetErrorMode is per process, and a save and
+ * restore in one thread undoes another thread's */
+#define CHILD_ERROR_MODE (SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX)
+
+void runner_quiet_errors(int helper)
+{
+    UINT old = SetErrorMode(CHILD_ERROR_MODE);
+    /* the helper also hides the crash box: a crashing EccEdc must not stop DIC */
+    SetErrorMode(old | CHILD_ERROR_MODE | (helper ? SEM_NOGPFAULTERRORBOX : 0));
+}
+
 /* the program's input, inheritable: the file path (UTF-8) or NUL, also
  * when path is NULL, "" or cannot be opened */
 static HANDLE open_input(const char *path)
@@ -124,6 +141,7 @@ static int spawn(const char *const *argv, PROCESS_INFORMATION *pi, HANDLE *rd, H
     si.hStdInput = in ? in : nul; si.hStdOutput = wr; si.hStdError = wr;
     memset(pi, 0, sizeof(*pi));
     /* CREATE_NO_WINDOW: no console must flash from the GUI */
+    runner_quiet_errors(0);     /* in case the program did not set it at startup */
     ok = CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, pi);
     free(wcmd);
     CloseHandle(wr);
@@ -146,7 +164,7 @@ static int run_pipe(const char *const *argv, runner_line_fn on_line, void *ctx, 
     if (canceled) return RUNNER_CANCELED;
     if (!spawn(argv, &pi, &rd, in)) return RUNNER_NOSTART;
     if (DuplicateHandle(GetCurrentProcess(), pi.hProcess, GetCurrentProcess(), &dup,
-                        PROCESS_TERMINATE, FALSE, 0)) {
+                        PROCESS_TERMINATE | PROCESS_QUERY_INFORMATION, FALSE, 0)) {
         InterlockedExchange(&running_pid, (LONG)pi.dwProcessId);
         InterlockedExchangePointer(&running, dup);
     }
@@ -189,7 +207,7 @@ int runner_run(const char *const *argv, runner_line_fn on_line, void *ctx, int *
  * program in it, reads its screen and passes the lines on the pipe,
  * already in UTF-8. */
 
-#define TTY_ROWS 3000           /* buffer rows: SAMdisk writes few of them */
+#define TTY_ROWS 3000           /* buffer rows: once full, tty_shift follows the scroll */
 #define TTY_COLS 160
 #define TTY_NOSTART 0x4E53      /* helper exit code: the program does not start */
 
@@ -230,23 +248,140 @@ static int is_progress(const char *s)
     return e > s && e[-1] >= '0' && e[-1] <= '9';
 }
 
-typedef struct { SHORT done; char status[TTY_COLS * 4]; } tty_state;
+static void str_copy_row(char *dst, const char *src)
+{
+    size_t n = strlen(src);
+    if (n > TTY_COLS * 4 - 1) n = TTY_COLS * 4 - 1;
+    memcpy(dst, src, n); dst[n] = 0;
+}
+
+/* the last rows passed on, to find them again after the buffer scrolled */
+#define TTY_TAIL 8
+
+typedef struct {
+    SHORT done; char status[TTY_COLS * 4];
+    int ntail; char tail[TTY_TAIL][TTY_COLS * 4];
+    /* the last row passed on is repeated run times at the end; anchor is
+     * the row before that run. With a tail of identical rows ("Reread NG"
+     * many times) any shift would match: the anchor tells the right one */
+    int run, has_anchor; char anchor[TTY_COLS * 4];
+} tty_state;
+
+/* is the anchor where the rows passed on, now ending at base, put it? 1 if
+ * it is not needed (the tail is not all one row) or not on screen any more */
+static int tty_anchor_ok(HANDLE out, const tty_state *t, int base, SHORT w)
+{
+    char line[TTY_COLS * 4]; int y = base - 1 - t->run;
+    if (t->run < t->ntail || !t->has_anchor || y < 0) return 1;
+    tty_row(out, (SHORT)y, w, line, sizeof(line));
+    return !strcmp(line, t->anchor);
+}
+
+/* the rows passed on so far end with row; keeps run and anchor up to date */
+static void tty_follow(tty_state *t, const char *row, char *last)
+{
+    if (t->run && !strcmp(row, last)) { t->run++; return; }
+    if (t->run) { strcpy(t->anchor, last); t->has_anchor = 1; }
+    str_copy_row(last, row);
+    t->run = 1;
+}
+
+/* rows the buffer scrolled since the last poll. It scrolls only with the
+ * cursor on its last row: the rows passed on moved up by k, the smallest k
+ * where the last TTY_TAIL of them are found again (-1 if they are not) */
+static int tty_shift(HANDLE out, const tty_state *t, SHORT w)
+{
+    char line[TTY_COLS * 4]; int k, i, top = t->done - t->ntail, y;
+    /* a tail of one row repeated: look for the anchor first, one row a step
+     * (the tail matches almost everywhere, and the program keeps writing) */
+    if (t->run >= t->ntail && t->has_anchor && (y = t->done - 1 - t->run) >= 0) {
+        for (k = 0; k <= y; k++) {
+            tty_row(out, (SHORT)(y - k), w, line, sizeof(line));
+            if (strcmp(line, t->anchor)) continue;
+            for (i = t->ntail - 1; i >= 0; i--) {
+                tty_row(out, (SHORT)(top + i - k), w, line, sizeof(line));
+                if (strcmp(line, t->tail[i])) break;
+            }
+            if (i < 0) return k;
+        }
+        /* the anchor scrolled away: below, the first shift beyond it */
+    }
+    for (k = 0; k <= top; k++) {
+        for (i = t->ntail - 1; i >= 0; i--) {
+            tty_row(out, (SHORT)(top + i - k), w, line, sizeof(line));
+            if (strcmp(line, t->tail[i])) break;
+        }
+        if (i < 0 && tty_anchor_ok(out, t, t->done - k, w)) return k;
+    }
+    return -1;
+}
+
+/* are the rows passed on still where tty_shift found them (from = done - k)?
+ * Not if the buffer scrolled again while the poll was reading */
+static int tty_still(HANDLE out, const tty_state *t, int from, SHORT w)
+{
+    char line[TTY_COLS * 4]; int i;
+    for (i = 0; i < t->ntail; i++) {
+        tty_row(out, (SHORT)(from - t->ntail + i), w, line, sizeof(line));
+        if (strcmp(line, t->tail[i])) return 0;
+    }
+    return tty_anchor_ok(out, t, from, w);
+}
 
 /* the rows above the cursor are finished: they are passed on only once.
  * The cursor row is the one SAMdisk rewrites: it is passed on only if it
  * is a progress line, otherwise a half-written line would end up twice in
- * the log. final: the program has exited, the cursor row counts too */
+ * the log. final: the program has exited, the cursor row counts too.
+ * The program goes on writing while the rows are read: once the buffer is
+ * full every new line moves them all up, so the rows read are kept only if
+ * the last ones passed on are still in their place afterwards, otherwise
+ * the poll starts again (a few times, then it keeps what it has) */
 static void tty_poll(HANDLE out, tty_state *t, runner_line_fn fn, void *ctx, int final)
 {
-    CONSOLE_SCREEN_BUFFER_INFO bi; char line[TTY_COLS * 4]; SHORT y, end;
-    if (!GetConsoleScreenBufferInfo(out, &bi)) return;
-    end = bi.dwCursorPosition.Y + (final ? 1 : 0);
-    if (t->done > bi.dwCursorPosition.Y) t->done = bi.dwCursorPosition.Y;  /* the buffer scrolled */
-    for (y = t->done; y < end; y++) {
-        tty_row(out, y, bi.dwSize.X, line, sizeof(line));
+    CONSOLE_SCREEN_BUFFER_INFO bi; char line[TTY_COLS * 4], ring[TTY_TAIL][TTY_COLS * 4];
+    strbuf got; int y, end, from, k, n, i, tries, check; const char *p, *q; char last[TTY_COLS * 4];
+    sb_init(&got);
+    for (tries = 0; tries < 20; tries++) {
+        if (!GetConsoleScreenBufferInfo(out, &bi)) { sb_free(&got); return; }
+        sb_clear(&got);
+        end = bi.dwCursorPosition.Y + (final ? 1 : 0);
+        from = t->done > bi.dwCursorPosition.Y ? bi.dwCursorPosition.Y : t->done;  /* cleared */
+        check = t->ntail && from == t->done;
+        /* full buffer: what was written since the last poll pushed rows out at the top */
+        if (bi.dwCursorPosition.Y >= bi.dwSize.Y - 1 && check) {
+            k = tty_shift(out, t, bi.dwSize.X);
+            if (k < 0) check = 0;   /* scrolled past them: all on screen is new */
+            from = k < 0 ? 0 : from - k;
+        }
+        for (y = from, n = 0; y < end; y++, n++) {
+            tty_row(out, (SHORT)y, bi.dwSize.X, ring[n % TTY_TAIL], sizeof(ring[0]));
+            sb_puts(&got, ring[n % TTY_TAIL]);
+            sb_puts(&got, "\n");
+        }
+        if (!check || tty_still(out, t, from, bi.dwSize.X)) break;
+    }
+    /* the rows passed on: the new ones, after the last of the old ones */
+    str_copy_row(last, t->ntail ? t->tail[t->ntail - 1] : "");
+    for (p = got.s ? got.s : ""; (q = strchr(p, '\n')) != NULL; p = q + 1) {
+        size_t len = (size_t)(q - p) < sizeof(line) - 1 ? (size_t)(q - p) : sizeof(line) - 1;
+        memcpy(line, p, len); line[len] = 0;
+        tty_follow(t, line, last);
         if (line[0]) fn(ctx, line);
     }
-    if (end > t->done) t->done = end;
+    sb_free(&got);
+    if (end > from) {
+        int keep = n < TTY_TAIL ? n : TTY_TAIL, old = TTY_TAIL - keep;
+        char tail[TTY_TAIL][TTY_COLS * 4];
+        if (old > t->ntail) old = t->ntail;
+        for (i = 0; i < old; i++) strcpy(tail[i], t->tail[t->ntail - old + i]);
+        for (i = 0; i < keep; i++) strcpy(tail[old + i], ring[(n - keep + i) % TTY_TAIL]);
+        memcpy(t->tail, tail, sizeof(tail));
+        t->ntail = old + keep;
+        t->done = (SHORT)end;
+    } else {
+        t->done = (SHORT)from;
+        if (t->ntail > from) t->ntail = from;
+    }
     if (final) return;
     tty_row(out, bi.dwCursorPosition.Y, bi.dwSize.X, line, sizeof(line));
     if (is_progress(line) && strcmp(line, t->status)) {
@@ -317,11 +452,12 @@ int runner_tty_host(const char *const *argv)
     HANDLE pipe = GetStdHandle(STD_OUTPUT_HANDLE);  /* before the console: the pipe */
     HANDLE out, job = NULL, in = GetStdHandle(STD_INPUT_HANDLE), in0 = NULL;
     PROCESS_INFORMATION pi; DWORD code = 255, mode;
-    tty_state t; COORD size; HWND w; int rc;
+    tty_state t; COORD size; HWND w; int rc; const char *rows = getenv("RETROARCHIVER_TTY_ROWS");
     /* the input the window gave (NUL or a file) goes to the program; a
      * console handle would die with FreeConsole: then NUL */
     if (in && in != INVALID_HANDLE_VALUE && !GetConsoleMode(in, &mode))
         DuplicateHandle(GetCurrentProcess(), in, GetCurrentProcess(), &in0, 0, TRUE, DUPLICATE_SAME_ACCESS);
+    runner_quiet_errors(1);     /* the program and its children inherit it */
     /* a new console of our own: if we had one (launched from a console) we leave it */
     FreeConsole();
     if (!AllocConsole()) {
@@ -334,7 +470,8 @@ int runner_tty_host(const char *const *argv)
     out = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                       NULL, OPEN_EXISTING, 0, NULL);
     /* long rows without wrapping and enough rows not to scroll */
-    size.X = TTY_COLS; size.Y = TTY_ROWS;
+    /* RETROARCHIVER_TTY_ROWS: a small buffer, for the tests of the scroll */
+    size.X = TTY_COLS; size.Y = rows && atoi(rows) >= 50 && atoi(rows) <= TTY_ROWS ? (SHORT)atoi(rows) : TTY_ROWS;
     if (out != INVALID_HANDLE_VALUE) SetConsoleScreenBufferSize(out, size);
     if (!tty_child(argv, pipe, in0, &pi, &job)) return TTY_NOSTART;
     memset(&t, 0, sizeof(t));
@@ -380,28 +517,46 @@ int runner_run_tty(const char *const *argv, runner_line_fn on_line, void *ctx, i
     return runner_run_tty_input(argv, NULL, on_line, ctx, exit_code);
 }
 
-/* Terminates the processes started by pid, and theirs. The helper's job
- * should do it when the helper dies, but on Windows 7 the job can be refused
- * (seen on the PC: DiscImageCreator kept running after Stop and held the
- * drive). Called while pid is still alive, so its id is not reused */
-static void kill_children(DWORD pid, int depth)
+/* a process's creation time, 0 if it cannot be read */
+static unsigned long long created_at(HANDLE h)
 {
-    PROCESSENTRY32 pe; HANDLE snap, h;
-    if (depth > 4) return;
+    FILETIME c, e, k, u;
+    if (!h || !GetProcessTimes(h, &c, &e, &k, &u)) return 0;
+    return ((unsigned long long)c.dwHighDateTime << 32) | c.dwLowDateTime;
+}
+
+/* Terminates the processes started by pid (created at created), and theirs.
+ * The helper's job should do it when the helper dies, but on Windows 7 the
+ * job can be refused (seen on the PC: DiscImageCreator kept running after
+ * Stop and held the drive). A parent id alone is not enough: Windows keeps
+ * the id of a parent that exited long ago (Explorer's is userinit's), and
+ * our helper may have been given that same id. A process created before pid
+ * cannot be its child: on the host Explorer was killed that way */
+static void kill_tree(unsigned long pid, unsigned long long created, int depth)
+{
+    PROCESSENTRY32 pe; HANDLE snap, h; unsigned long long when;
+    if (depth > 4 || !created) return;
     snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return;
     pe.dwSize = sizeof(pe);
     if (Process32First(snap, &pe)) {
         do {
             if (pe.th32ParentProcessID != pid || pe.th32ProcessID == pid) continue;
-            kill_children(pe.th32ProcessID, depth + 1);
-            if ((h = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID)) != NULL) {
+            h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_INFORMATION, FALSE, pe.th32ProcessID);
+            when = created_at(h);
+            if (when && when >= created) {
+                kill_tree(pe.th32ProcessID, when, depth + 1);
                 TerminateProcess(h, 1);
-                CloseHandle(h);
             }
+            if (h) CloseHandle(h);
         } while (Process32Next(snap, &pe));
     }
     CloseHandle(snap);
+}
+
+void runner_kill_children(unsigned long pid, unsigned long long created)
+{
+    kill_tree(pid, created, 0);
 }
 
 void runner_cancel(void)
@@ -410,7 +565,7 @@ void runner_cancel(void)
     InterlockedExchange(&canceled, 1);      /* first the flag, then the handle */
     h = InterlockedExchangePointer(&running, NULL);
     if (h) {
-        kill_children((DWORD)InterlockedExchange(&running_pid, 0), 0);
+        runner_kill_children((DWORD)InterlockedExchange(&running_pid, 0), created_at(h));
         TerminateProcess(h, 1);
         CloseHandle(h);
     }
@@ -526,6 +681,7 @@ static int run_in(const char *const *argv, const char *input, runner_line_fn on_
 }
 
 void runner_set_tty_helper(const char *exe) { (void)exe; }
+void runner_quiet_errors(int helper) { (void)helper; }
 
 int runner_run(const char *const *argv, runner_line_fn on_line, void *ctx, int *exit_code)
 {

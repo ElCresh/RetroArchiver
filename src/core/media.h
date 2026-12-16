@@ -108,6 +108,12 @@ int  optical_progress(const char *line, long *done, long *total);
 /* 1 for a DiscImageCreator line that says nothing about an error (version,
  * times, progress): it is not "the last line" of a failed read */
 int  optical_dic_noise(const char *line);
+/* 1 for the line EccEdc prints when it has checked the sectors: without
+ * one in a read's console, EDC/ECC was not checked */
+int  optical_edc_result(const char *line);
+/* 1 if DiscImageCreator's exit code (and lines: how many it printed) says
+ * it did not start for a missing DLL */
+int  optical_dll_missing(int code, int lines);
 /* before a read: are there need free bytes in dir, and can the file
  * system hold a file of biggest bytes (FAT32: 4 GB)? 0 yes, -1 with the
  * reason */

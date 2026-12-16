@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "core/compare.h"
+#include "core/runner.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -37,6 +38,7 @@ int main(int argc, char **argv)
     int i, n = 0, forced = 0, rc;
     compare_result r;
 
+    runner_quiet_errors(0);     /* no "insert a disk" box on a read from a: */
     printf("\ndskdiff 1.2 - compares several reads of the same floppy\n\n");
 
     for (i = 1; i < argc; i++) {

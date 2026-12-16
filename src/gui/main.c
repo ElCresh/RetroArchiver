@@ -2022,8 +2022,8 @@ static DWORD WINAPI label_worker(LPVOID p)
             r->state = floppy_media.volume_label(job->file, u8, sizeof(u8)) ? LB_FOUND : LB_NONE;
             if (r->state == LB_FOUND) to_w(u8, r->label, 64);
         } else {
-            /* with no disk Windows must not open "Disco non presente" */
-            UINT old = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+            /* with no disk Windows does not open "Disco non presente": the
+             * error mode is set at startup (runner_quiet_errors) */
             DWORD e;
             if (job->remount) volume_remount(job->root);
             if (GetVolumeInformationW(job->root, r->label, 64, &r->serial, NULL, NULL, NULL, 0)) {
@@ -2033,7 +2033,6 @@ static DWORD WINAPI label_worker(LPVOID p)
                 e = GetLastError();
                 r->state = e == ERROR_NOT_READY || e == ERROR_NO_MEDIA_IN_DRIVE ? LB_NODISK : LB_UNKNOWN;
             }
-            SetErrorMode(old);
         }
         if (!PostMessageW(g_wnd, WM_APP_LABEL, (WPARAM)job->gen, (LPARAM)r)) free(r);
     }
@@ -5322,7 +5321,7 @@ static int cd_reason(const char *s)
     static const int ids[] = {
         T_M_OPT_WRONG_DISC, T_M_OPT_STOPPED, T_M_OPT_DENIED, T_M_OPT_INCOMPLETE, T_M_OPT_FIRMWARE,
         T_M_OPT_OFFSET, T_M_OPT_RESETS_SF, T_M_OPT_WITH_RESETS, T_M_OPT_CANNOT_READ, T_M_OPT_MKDIR,
-        T_M_OPT_C2_SLOWER, T_M_OPT_C2_LOWEST, T_M_OPT_OUTPUT_FAILED
+        T_M_OPT_C2_SLOWER, T_M_OPT_C2_LOWEST, T_M_OPT_OUTPUT_FAILED, T_M_OPT_OUTPUT_UNFINISHED
     };
     int id = lang_core_match(s);
     size_t i;
@@ -6516,6 +6515,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show_cmd)
 
     if ((rc = tty_mode()) >= 0) return rc;
     if ((rc = convert_mode()) >= 0) return rc;
+    /* once, for all threads: no "insert a disk" or "a DLL is missing" box,
+     * also for the programs we start (they inherit it) */
+    runner_quiet_errors(0);
     set_tty_helper();
 
     icc.dwSize = sizeof(icc);

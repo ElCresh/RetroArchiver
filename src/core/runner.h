@@ -37,6 +37,16 @@ void runner_set_tty_helper(const char *exe);
 int  runner_tty_host(const char *const *argv);
 /* from another thread: stops the running program */
 void runner_cancel(void);
+/* no system error box ("insert a disk", "a DLL is missing"; with helper
+ * also the crash box) for this process and the programs it starts, which
+ * inherit it: called once at startup, never undone */
+void runner_quiet_errors(int helper);
+#ifdef _WIN32
+/* what runner_cancel does to the processes the running one started: kills
+ * those whose parent is pid and that were created after it (created: its
+ * creation time as a FILETIME), and theirs. For the tests */
+void runner_kill_children(unsigned long pid, unsigned long long created);
+#endif
 /* the cancellation stays in effect until cleared: pressed between two
  * programs, it stops the next one before it starts */
 int  runner_stopped(void);

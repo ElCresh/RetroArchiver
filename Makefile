@@ -3,7 +3,7 @@
 #   make          Win32 executables, run from XP upward
 #   make native   local build, needed by the tests
 #   make xp-tests unit.exe, fake_samdisk.exe, fake_dic.exe, fake_https.exe, settings_test.exe,
-#                 tty_test.exe, fdcheck.exe
+#                 tty_test.exe with nodll.exe, fdcheck.exe
 #                 for the XP VM (settings_test.exe also on the Windows host)
 #   make test     generates the fixtures and runs all the suites
 #   make setup    dist/RetroArchiver-Setup.exe, the installer for XP (NSIS 3);
@@ -12,6 +12,7 @@
 
 CC       ?= gcc
 WINCC    ?= i686-w64-mingw32-gcc
+WINDLLTOOL ?= i686-w64-mingw32-dlltool
 CFLAGS   ?= -O2 -Wall
 INC       = -Isrc
 WINDEFS   = -D_WIN32_WINNT=0x0501 -DWINVER=0x0501 -D__USE_MINGW_ANSI_STDIO=1
@@ -119,7 +120,7 @@ build/fake_samdisk: tests/fake_samdisk.c | build
 	$(CC) $(CFLAGS) -o $@ $<
 
 # core tests and fake SAMdisk for the XP VM
-xp-tests: build/unit.exe build/fake_samdisk.exe build/fake_dic.exe build/fake_https.exe build/https_test.exe build/settings_test.exe build/tty_test.exe build/fdcheck.exe
+xp-tests: build/unit.exe build/fake_samdisk.exe build/fake_dic.exe build/fake_https.exe build/https_test.exe build/settings_test.exe build/tty_test.exe build/nodll.exe build/fdcheck.exe
 	sh tests/check_imports.sh build/unit.exe build/fake_https.exe build/https_test.exe
 
 build/unit.exe: $(UNIT) $(CORE) $(CORE_H) $(NET_C) $(LANG_C) $(LANG_H) tests/unit/unit.h build/libbearssl.a | build
@@ -148,15 +149,23 @@ build/settings_test.exe: tests/xp/test_settings.c $(GUI) src/core/b64.c | build
 	$(WINCC) $(WINFLAGS) -o $@ tests/xp/test_settings.c src/gui/settings.c src/core/b64.c -lshell32
 
 # the hidden console of runner_run_tty: the test detaches from the console, like the GUI
-build/tty_test.exe: tests/xp/test_tty.c src/core/runner.c src/core/runner.h src/core/strbuf.c | build
+# (with nodll.exe next to it: a program whose DLL is missing must not show a box)
+build/tty_test.exe: tests/xp/test_tty.c src/core/runner.c src/core/runner.h src/core/strbuf.c build/nodll.exe | build
 	$(WINCC) $(WINFLAGS) -o $@ tests/xp/test_tty.c src/core/runner.c src/core/strbuf.c
+
+# imports ra_missing.dll, which does not exist: an import library from a .def is enough
+build/nodll.exe: tests/xp/nodll.c | build
+	printf 'LIBRARY ra_missing.dll\nEXPORTS\nra_missing_function\n' > build/ra_missing.def
+	$(WINDLLTOOL) -d build/ra_missing.def -l build/libra_missing.a
+	$(WINCC) $(WINFLAGS) -o $@ $< build/libra_missing.a
 
 # probe for the automatic mode: is a floppy in the drive? (fdrawcmd, only on the real PC)
 build/fdcheck.exe: tests/xp/fdcheck.c | build
 	$(WINCC) $(WINFLAGS) -o $@ $<
 
-build/fake_samdisk.exe: tests/fake_samdisk.c | build
-	$(WINCC) $(WINFLAGS) -o $@ $<
+# crt64.c: strtoll for MinGW's sscanf, so that it starts on Windows 2000 too
+build/fake_samdisk.exe: tests/fake_samdisk.c src/core/crt64.c | build
+	$(WINCC) $(WINFLAGS) -o $@ $< src/core/crt64.c
 
 build/fake_dic: tests/fake_dic.c | build
 	$(CC) $(CFLAGS) -o $@ $<
@@ -187,7 +196,7 @@ VIVERSION  := $(shell echo $(VERSION) | awk '{printf "%d.%d.%d.0", substr($$0,1,
 SETUPTXT    = build/setup/README.txt build/setup/setup.txt build/setup/procedure.txt \
               build/setup/THIRD-PARTY-NOTICES.txt $(patsubst lang/%,build/setup/lang/%,$(LANGS)) \
               build/setup/protection-signatures.txt build/setup/LICENSE.txt \
-              build/setup/BearSSL-LICENSE.txt
+              build/setup/BearSSL-LICENSE.txt build/setup/EccEdc-LICENSE.txt
 
 # --version lets third_party.py say if the CA bundle (cacert.pem) has grown
 # old next to this release; publish/publish.sh release makes it an error
@@ -227,6 +236,11 @@ build/setup/LICENSE.txt: LICENSE | build/setup
 # BearSSL is compiled into RetroArchiver.exe, so it has no line in
 # installer/third-party.txt: its licence goes to the setup from here
 build/setup/BearSSL-LICENSE.txt: installer/licenses/BearSSL-LICENSE.txt | build/setup
+	sed 's/\r*$$/\r/' $< > $@
+
+# EccEdc's GPL text, the LICENSE of its zip: its NOTICE, installed in
+# licenses\, points to the LICENSE next to it (make test compares the copy)
+build/setup/EccEdc-LICENSE.txt: installer/licenses/EccEdc-LICENSE.txt | build/setup
 	sed 's/\r*$$/\r/' $< > $@
 
 # in English and ASCII only: no BOM, also for the installer page

@@ -344,8 +344,14 @@ them under their own licenses:
 
 - SAMdisk and fdrawcmd.sys by Simon Owen: MIT License;
 - DiscImageCreator by sarami: Apache License 2.0;
-- Microsoft Visual C++ Redistributable: Microsoft redistributable
-  license terms;
+- our static build of DiscImageCreator (MinGW, no Visual C++ runtime),
+  release `20260101-w2k2`: Apache License 2.0, source in the fork
+  [ElCresh/DiscImageCreator](https://github.com/ElCresh/DiscImageCreator/tree/w2k),
+  branch `w2k`;
+- our static build of EccEdc by sarami, with the ECC/EDC code of ECM by
+  Neill Corlett, release `20250115-w2k1`: GNU GPL 3.0 or later, source in
+  the fork [ElCresh/EccEdc](https://github.com/ElCresh/EccEdc/tree/w2k),
+  branch `w2k` (original: [saramibreak/EccEdc](https://github.com/saramibreak/EccEdc));
 - Mozilla's CA certificate list, extracted by the curl project
   (`cacert.pem`): Mozilla Public License 2.0, installed unmodified as a
   separate file in `certs\` and read at every upload to Archive.org.

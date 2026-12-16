@@ -316,12 +316,13 @@ int optical_progress(const char *line, long *done, long *total)
 /* ---- DIC output: on screen and in the read's log ---- */
 
 /* the line EccEdc prints when it has checked the sectors: "[NO ERROR] User
- * data vs. ecc/edc match all", "[ERROR] Number of sector(s) where ...",
- * "Total errors: N". Without it EccEdc did not run, even if DIC launched it
- * (Windows 2000, 2026-12-15: "Accesso negato." after the Exec line) */
-static int edc_result_line(const char *line)
+ * data vs. ecc/edc match all" (also without the prefix, as other builds
+ * may print it), "[ERROR] Number of sector(s) where ...", "Total errors: N".
+ * Without it EccEdc did not run, even if DIC launched it (Windows 2000,
+ * 2026-12-15: "Accesso negato." after the Exec line) */
+int optical_edc_result(const char *line)
 {
-    return strstr(line, "[NO ERROR] User data vs. ecc/edc") || strstr(line, "[ERROR] Number of sector") ||
+    return strstr(line, "User data vs. ecc/edc match all") || strstr(line, "[ERROR] Number of sector") ||
            strstr(line, "Total errors:");
 }
 
@@ -343,6 +344,7 @@ typedef struct {
     int leadin;         /* the drive cannot read the lead-in (1, LBA -1) or the lead-out (2) */
     int outphase;       /* the disc was read to the end: DIC is making its files (see tee_line) */
     int noprot;         /* with /sf: "Protection can't be detected. /sf, /ss is ignored." */
+    int lines;          /* lines DIC printed: none from a program the loader stopped */
     int edc_ran;        /* DIC launched EccEdc */
     int edc_seen;       /* and EccEdc printed its result */
 } tee;
@@ -390,6 +392,7 @@ static void c2_progress(tee *t, const char *times)
 static void tee_line(void *c, const char *line)
 {
     tee *t = (tee *)c; const char *r;
+    t->lines++;
     if (strstr(line, "Wrong command")) t->wrong = 1;
     if (strstr(line, "GetLastError: 5,")) t->denied = 1;
     /* seen on the PC with the PLEXTOR PX-760A 1.06: DIC wants the last
@@ -437,23 +440,32 @@ static void tee_line(void *c, const char *line)
      * found nothing to look for and read the disc as it would without it */
     if (strstr(line, "Protection can't be detected")) t->noprot = 1;
     if (strstr(line, "Exec ") && strstr(line, "EccEdc")) t->edc_ran = 1;
-    if (edc_result_line(line)) t->edc_seen = 1;
+    if (optical_edc_result(line)) t->edc_seen = 1;
     if (!optical_dic_noise(line)) str_copy(t->last, sizeof(t->last), line);
     /* "Remains 3 c2 error. Rereading times: 20/ 20" is also a result */
     if (t->f && (!optical_progress(line, NULL, NULL) || strstr(line, "error"))) fprintf(t->f, "%s\n", line);
     if (t->fn) t->fn(t->ctx, line);
 }
 
-static int dll_missing(int code)
+/* a DLL is missing: XP and later say so in the exit code; Windows 2000's
+ * loader exits with 128 (ERROR_WAIT_NO_CHILDREN) and the program prints
+ * nothing (seen on the w2k VM with tests/xp/nodll.c, 2026-12-16) */
+int optical_dll_missing(int code, int lines)
 {
-    return code == DLL_NOT_FOUND || code == ENTRY_NOT_FOUND || code == INIT_FAILED;
+    return code == DLL_NOT_FOUND || code == ENTRY_NOT_FOUND || code == INIT_FAILED || (code == 128 && !lines);
+}
+
+static int dll_missing(int code, const tee *t)
+{
+    return optical_dll_missing(code, t->lines);
 }
 
 /* a missing or non-starting DIC must be reported as such, not as a damaged disc */
-static int no_tool(int code, runner_line_fn on_line, void *ctx)
+/* missing: it started but a DLL is missing; 0: it did not start at all */
+static int no_tool(int missing, runner_line_fn on_line, void *ctx)
 {
     char line[900];
-    if (dll_missing(code))
+    if (missing)
         snprintf(line, sizeof(line), M_OPT_NODLL, dic);
     else
         snprintf(line, sizeof(line), M_OPT_NOTOOL, dic);
@@ -482,7 +494,7 @@ static int check(strbuf *msg)
         sb_printf(msg, "Check of drive %s: canceled, try again when you like.", drive);
         return -1;
     }
-    if (dll_missing(code)) {
+    if (dll_missing(code, &t)) {
         sb_printf(msg, "%s does not start: a DLL it needs is missing (the official DiscImageCreator "
                        "needs the Visual C++ 2015-2019 x86 runtime).", dic);
         return -1;
@@ -643,10 +655,10 @@ static int scan(const char *out_txt, runner_line_fn on_line, void *ctx)
     t.f = u8_fopen(out_txt, "wb"); t.fn = on_line; t.ctx = ctx;
     if (!t.f) return -1;
     rc = runner_run(argv, tee_line, &t, &code);
-    if (rc == RUNNER_NOSTART || (rc == RUNNER_DONE && dll_missing(code))) {
+    if (rc == RUNNER_NOSTART || (rc == RUNNER_DONE && dll_missing(code, &t))) {
         fclose(t.f);
         u8_remove(out_txt);
-        return no_tool(rc == RUNNER_NOSTART ? 0 : code, on_line, ctx);
+        return no_tool(rc != RUNNER_NOSTART, on_line, ctx);
     }
     if (rc == RUNNER_CANCELED) { fclose(t.f); return 1; }
     if (code != 0) {
@@ -771,17 +783,12 @@ int optical_protection_files(const char *root, char *out, size_t n)
 {
     sig_walk *w = (sig_walk *)calloc(1, sizeof(sig_walk));
     strbuf b; int i, k, rc;
-#ifdef _WIN32
-    UINT old = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);  /* no "insert a disk" box */
-#endif
+    /* no "insert a disk" box: the error mode is set at startup (runner_quiet_errors) */
     if (n) out[0] = 0;
     if (!w) return -1;
     load_sigs(w);
     str_copy(w->dir, sizeof(w->dir), root);
     rc = u8_listdir(root, walk_one, w);
-#ifdef _WIN32
-    SetErrorMode(old);
-#endif
     if (rc) { free(w); return -1; }
     /* "A, B (SafeDisc), C (SecuROM)": the names grouped by protection */
     sb_init(&b);
@@ -999,7 +1006,9 @@ static void stop_message(char *p, size_t n, int code, const tee *t, const char *
     else last[0] = 0;
     /* the drive's part was over: the disc and the drive are not the cause,
      * the destination is (seen on the PC: a network share) */
-    if (t->outphase)
+    if (t->outphase && !code)   /* exited with 0, files missing: no "error 0" */
+        snprintf(p, n, M_OPT_OUTPUT_UNFINISHED, last, dir, avail >= 0 ? avail / MB : -1LL);
+    else if (t->outphase)
         snprintf(p, n, M_OPT_OUTPUT_FAILED, code, last, dir, avail >= 0 ? avail / MB : -1LL);
     else
         snprintf(p, n, M_OPT_STOPPED, code, last, drive, dir, avail >= 0 ? avail / MB : -1LL);
@@ -1364,10 +1373,10 @@ static int read_data(const char *out_dir, const char *base, const char *arg, int
     cd_input(out_dir, input, sizeof(input), con);
     rc = runner_run_tty_input(argv, input, tee_line, &t, &code);
     if (input[0]) u8_remove(input);
-    if (rc == RUNNER_NOSTART || (rc == RUNNER_DONE && dll_missing(code))) {
+    if (rc == RUNNER_NOSTART || (rc == RUNNER_DONE && dll_missing(code, &t))) {
         if (con) fclose(con);
         u8_rmtree(out_dir);
-        return no_tool(rc == RUNNER_NOSTART ? 0 : code, on_line, ctx);
+        return no_tool(rc != RUNNER_NOSTART, on_line, ctx);
     }
     if (rc == RUNNER_CANCELED && (t.stopped || t.c2_cut)) { runner_clear(); rc = RUNNER_DONE; if (!code) code = 1; }
     if (rc == RUNNER_CANCELED) { if (con) fclose(con); u8_rmtree(out_dir); return 1; }
@@ -1462,10 +1471,10 @@ static int read_media(int dvd, const char *out_dir, runner_line_fn on_line, void
      * (seen on the XP VM: 0 bytes in 60 s on a pipe, at once on a console) */
     rc = runner_run_tty_input(dvd ? dvd_argv : cd_argv, input, tee_line, &t, &code);
     if (input[0]) u8_remove(input);     /* not part of the read */
-    if (rc == RUNNER_NOSTART || (rc == RUNNER_DONE && dll_missing(code))) {
+    if (rc == RUNNER_NOSTART || (rc == RUNNER_DONE && dll_missing(code, &t))) {
         if (t.f) fclose(t.f);
         u8_rmtree(out_dir);
-        return no_tool(rc == RUNNER_NOSTART ? 0 : code, on_line, ctx);
+        return no_tool(rc != RUNNER_NOSTART, on_line, ctx);
     }
     /* stopped here, not by the user: a failed read, with DIC's logs */
     if (rc == RUNNER_CANCELED && (t.stopped || t.c2_cut)) { runner_clear(); rc = RUNNER_DONE; if (!code) code = 1; }
@@ -1662,8 +1671,8 @@ static void scan_logs(const char *dir, dump *d)
             /* "[WARNING] This drive doesn't support reporting C2 error. Disabled /c2" */
             if (strstr(line, "doesn't support reporting C2 error")) d->no_c2 = 1;
             if (strstr(line, "Exec ") && strstr(line, "EccEdc")) d->edc_ran = 1;
-            if (edc_result_line(line)) d->edc_seen = 1;
-            if (strstr(line, "[NO ERROR] User data vs. ecc/edc") && d->edc < 0) d->edc = 0;
+            if (optical_edc_result(line)) d->edc_seen = 1;
+            if (strstr(line, "User data vs. ecc/edc match all") && d->edc < 0) d->edc = 0;
             if ((q = strstr(line, EXIT_MARK)) != NULL) d->dic_exit = atoi(q + strlen(EXIT_MARK));
             else if ((q = strstr(line, EXIT_MARK_261017)) != NULL) d->dic_exit = atoi(q + strlen(EXIT_MARK_261017));
             /* "Detected protection [SafeDisc]", "Detected a protected [x]. LBA..." */

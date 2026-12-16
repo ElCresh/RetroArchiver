@@ -173,7 +173,10 @@ installed by hand.
    and the `.dat` that `data` does not write. Every sector of such a read
    carries its own EDC/ECC: if they all match and there are no C2 errors,
    one read is enough (outcome "clean", `"read_method": "dic-data"` in
-   `metadata.json`); otherwise a second read is compared as usual. It is a
+   `metadata.json`); otherwise a second read is compared as usual. One
+   read is enough only when EccEdc's result ("[NO ERROR] ... match all")
+   is in DIC's console of that read: if EccEdc did not run, EDC/ECC is
+   "not checked" (`"edc_errors": null`) and a second read follows. It is a
    faithful copy of the data, but not a redump-grade dump. The window
    remembers the drive in the user's `RetroArchiver.ini`
    (`[Optical] NoLeadInDrives`, vendor, product and firmware) and from then
@@ -189,8 +192,15 @@ installed by hand.
    package, DIC runs `i6comp.exe` and `E_WISE_W.EXE` (only kernel32 and
    user32: they start everywhere) while it looks for protections, and
    `DVDAuth.exe` (for the key of a CSS-protected DVD) and `unscrambler.exe`
-   (raw DVD reads, not used by RetroArchiver), which do need the runtime:
-   without it DIC only notes that the key file is missing.
+   (raw DVD reads, not used by RetroArchiver), which do need the runtime.
+   Without it `DVDAuth.exe` does not start: Windows would show its "a DLL
+   is missing" box and DIC, which runs it with `system()`, would wait until
+   someone clicks. RetroArchiver starts DIC with that box turned off
+   (`SetErrorMode`, which the children inherit), so `DVDAuth.exe` exits at
+   once (0xC0000135; 128 on Windows 2000) and DIC goes on without the
+   DVD's CSS key. Seen with a test program that lacks a DLL on the Windows
+   2000 VM: started by hand it stops on the box, started by RetroArchiver's
+   runner it exits with no box; not yet tried with a CSS DVD.
 3. **DiscImageCreator 20260101** (in the setup) from
    <https://github.com/saramibreak/DiscImageCreator/releases>
    (`DiscImageCreator_20260101.zip`, 546 KB, SHA-256

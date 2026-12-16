@@ -21,6 +21,7 @@
 #include "core/archive.h"
 #include "core/boxclean.h"
 #include "core/boximg.h"
+#include "core/runner.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -680,6 +681,7 @@ int main(int argc, char **argv)
     int convert = 0, free_space = 0;
     int i, rc, tot = 0, ncd = 0, ndvd = 0;
 
+    runner_quiet_errors(0);     /* no system error boxes, also for SAMdisk and DIC */
     say("\ndskrun 2.2 - batch archiving of floppies, CDs and DVDs\n\n");
     memset(&cfg, 0, sizeof(cfg));
     memset(&host, 0, sizeof(host));

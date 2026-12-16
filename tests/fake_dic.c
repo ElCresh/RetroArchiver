@@ -18,7 +18,8 @@
  *                     drive resets first, then the folder or FAIL),
  *                     NOPROT folder (with /sf, "Protection can't be
  *                     detected" first), OUTFAIL (the disc read, then a
- *                     failure while writing the files), NOECC folder
+ *                     failure while writing the files; OUTFAIL0 the same
+ *                     with exit code 0), NOECC folder
  *                     (EccEdc does not start: no result on screen), LEADIN
  *                     [folder] (a drive that cannot read the lead-in: the read
  *                     fails, leaving the folder's _disc.txt with its TOC),
@@ -301,12 +302,12 @@ static int dump(int kind, const char *file, int sf)
     }
     /* the whole disc read, then DIC fails writing its files (CD TNSB0005 on
      * the PC, the folder on a network share): no .cue, no .dat */
-    if (!strcmp(what, "OUTFAIL")) {
+    if (!strcmp(what, "OUTFAIL") || !strcmp(what, "OUTFAIL0")) {
         printf("Creating (Lead-in)(Track 0).scm & .sub, (Track 1)(-LBA).scm & .sub (LBA)    -8101/  -10000\n"
                "Set OpCode: 0xd8, SubCode: 8(Raw)\nNo C2 errors\nCopying .scm to .img\n"
                "Exec \"EccEdc.exe\" check Sub \"%s.img\"\n[NO ERROR] User data vs. ecc/edc match all\n"
                "Creating bin (Track)  1/ 1Failed to read: read size 715539552 [F:CreateBin][L:2078]\n", base);
-        return 1;
+        return what[7] ? 0 : 1;
     }
     if (!strcmp(what, "FAIL")) {
         printf("LBA[000000, 0000000]: [F:ReadCDForCheckingReadInOut][L:1022]\n"

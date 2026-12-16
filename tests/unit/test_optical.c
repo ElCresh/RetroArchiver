@@ -135,6 +135,18 @@ static void test_progress(void)
     CHECK(optical_dic_noise("Creating .scm (LBA)   1234/ 300000"));
     CHECK(!optical_dic_noise("[F:ReadCDForFileSystem][L:123] GetLastError: 5, Access is denied."));
     CHECK(!optical_dic_noise("RetroArchiver: stopping DiscImageCreator at reread 3 of 20"));
+    /* EccEdc's result: with it EDC/ECC was checked, without it not */
+    CHECK(optical_edc_result("[NO ERROR] User data vs. ecc/edc match all"));
+    CHECK(optical_edc_result("[ERROR] Number of sector(s) where user data doesn't match the expected ECC/EDC: 352"));
+    CHECK(optical_edc_result("User data vs. ecc/edc match all"));
+    CHECK(optical_edc_result("Total errors: 12"));
+    CHECK(!optical_edc_result("Exec \"EccEdc.exe\" check \"CD01.bin\""));
+    CHECK(!optical_edc_result("Checking sectors:    420/   420"));
+    /* a missing DLL: 0xC0000135 from XP on, 128 with no output on Windows 2000 */
+    CHECK(optical_dll_missing((int)0xC0000135, 0));
+    CHECK(optical_dll_missing(128, 0));
+    CHECK(!optical_dll_missing(128, 3));
+    CHECK(!optical_dll_missing(1, 0));
 }
 
 /* the TOC in DIC's _disc.txt, and the drives without lead-in */

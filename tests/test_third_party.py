@@ -212,6 +212,16 @@ def main():
         else:
             ok(os.path.isfile(notice), "%s: the NOTICE is in installer/licenses" % tid)
             print("  skip the NOTICE of the downloaded %s zip: not in installer/third-party" % tid)
+    # EccEdc's NOTICE points to the LICENSE next to it: in licenses\ that is
+    # EccEdc-LICENSE.txt, the LICENSE of the zip unchanged
+    gpl = os.path.join(ROOT, "installer", "licenses", "EccEdc-LICENSE.txt")
+    ok(os.path.isfile(gpl) and b"GNU GENERAL PUBLIC LICENSE" in open(gpl, "rb").read()
+       and b"Version 3" in open(gpl, "rb").read(), "EccEdc: its GPL 3 text is in installer/licenses")
+    ecc_zip = [l.split("|")[3] for l in real.splitlines() if l.startswith("eccedcw2k|")]
+    if ecc_zip and os.path.isfile(os.path.join(REAL_DOWNLOADS, ecc_zip[0])):
+        with zipfile.ZipFile(os.path.join(REAL_DOWNLOADS, ecc_zip[0])) as zf:
+            ok(open(gpl, "rb").read() == zf.read("LICENSE"),
+               "EccEdc: installer/licenses/EccEdc-LICENSE.txt is the LICENSE of the zip")
     # no Visual C++ runtime any more: the static builds do without it
     ok("\nvcredist|" not in real, "installer/third-party.txt: no Visual C++ runtime line")
     if os.path.isfile(os.path.join(REAL_DOWNLOADS, "cacert.pem")):
